@@ -450,6 +450,16 @@ NOTE_BUDGET, TOTAL_BUDGET = 4500, 13000   # characters of record text shown to t
 CTX, ANSWER = 8192, 2400   # the model's context window (num_ctx), and the most it may write (the retry's num_predict)
 
 
+def set_context(ctx):
+    """Size the check for a context window of `ctx` tokens (`[llm] audit_num_ctx`): the evidence budgets grow with the
+    room beyond the answer. 8,192 is the default; a larger window costs video memory (about 1.3 GB per 8K for a 14B
+    model), so check that `ollama ps` still shows the model 100% on the GPU."""
+    global CTX, NOTE_BUDGET, TOTAL_BUDGET
+    ctx = max(8192, int(ctx))
+    scale = (ctx - ANSWER) / (8192 - ANSWER)
+    CTX, NOTE_BUDGET, TOTAL_BUDGET = ctx, round(4500 * scale), round(13000 * scale)
+
+
 def est_tokens(t):
     """A conservative token count for the local model: its tokenizer splits numbers into single digits, so lab tables
     cost about three times as much as prose per character. Calibrated against Ollama's counts (2026-11-15)."""
@@ -478,30 +488,21 @@ def _evidence(c, docs, srcs, atom_list, family, budget, total):
     the claim. Then the family's reports, which count as support for what they state."""
     words = sorted(content_words(c["text"]), key=len, reverse=True)[:25]
     numbers = set(re.findall(r"(?<![\d.])\d+(?:\.\d+)?(?![\d])", strip_html(c["text"])))
-    parts = []
+    keys = [disp.lstrip("~").replace("Dr. ", "").lower() for _, disp, _ in atom_list]
+    keys += [n for n in numbers if len(n) >= 2] + words
+    quotes = {}   # each cited note once, with all of its quotes
     for s in srcs:
-        doc = docs[s["doc"]]
+        quotes.setdefault(s["doc"], []).append(s.get("quote", ""))
+    parts = []
+    for doc_id, qs in quotes.items():
+        doc = docs[doc_id]
         text = doc["text"]
         body = text.split("\n---\n", 1)[-1] if text.startswith("---") else text
-        if len(body) <= budget:
+        room = budget * len(qs)
+        if len(body) <= room:
             excerpt = re.sub(r"\s+", " ", body)
         else:
-            low, windows = body.lower(), []
-            i = norm_find(body, s.get("quote", ""))
-            if i is not None:
-                windows.append((max(0, i - 600), i + len(s.get("quote", "")) + 600))
-            keys = [disp.lstrip("~").replace("Dr. ", "").lower() for _, disp, _ in atom_list]
-            keys += [n for n in numbers if len(n) >= 2] + words
-            for k in keys:
-                for m in list(re.finditer(re.escape(k), low))[:2]:
-                    windows.append((max(0, m.start() - 220), m.end() + 220))
-            merged = []
-            for a, b in sorted(windows):
-                if merged and a <= merged[-1][1]:
-                    merged[-1][1] = max(merged[-1][1], b)
-                else:
-                    merged.append([a, b])
-            excerpt = " … ".join(re.sub(r"\s+", " ", body[a:b]) for a, b in merged)[:budget]
+            excerpt = _passages(body, qs, keys, room)
         src = re.search(r"^source: (.*)$", text, re.M)
         auth = AUTHORITATIVE.get(doc["id"])
         tag = f", AUTHORITATIVE for {auth['covers']} as of {fmt(str(auth['as_of']))}" if auth else ""
@@ -511,6 +512,37 @@ def _evidence(c, docs, srcs, atom_list, family, budget, total):
     if family:
         out += "\n\nFAMILY REPORTS (the family's own knowledge; they count as support for what they state):\n" + "\n".join(f"- {f}" for f in family)
     return out
+
+
+def _passages(body, quotes, keys, room):
+    """Passages of a long note within `room` characters: the quoted passages first, then windows around the claim's
+    details, numbers and words while they fit, shown in the note's order. (Taking windows in the note's order let
+    matches near the top, such as a running history or a spreadsheet's newest rows, crowd out the quoted passage.)"""
+    found = [(i, len(q)) for q in quotes for i in [norm_find(body, q)] if i is not None]
+    margin = max(80, min(600, (room // max(1, len(found)) - max([n for _, n in found], default=0)) // 2))
+    windows = [(max(0, i - margin), i + n + margin) for i, n in found]
+    low = body.lower()
+    for k in keys:
+        for m in list(re.finditer(re.escape(k), low))[:2]:
+            windows.append((max(0, m.start() - 220), m.end() + 220))
+
+    def merge(ws):
+        out = []
+        for a, b in sorted(ws):
+            if out and a <= out[-1][1]:
+                out[-1][1] = max(out[-1][1], b)
+            else:
+                out.append([a, b])
+        return out
+
+    chosen = []
+    for w in windows:
+        m = merge(chosen + [w])
+        if sum(b - a + 3 for a, b in m) <= room:
+            chosen.append(w)
+        elif not chosen:   # a quoted passage longer than the room: keep its start
+            chosen.append((w[0], w[0] + room))
+    return " … ".join(re.sub(r"\s+", " ", body[a:b]) for a, b in merge(chosen))
 
 
 def norm_find(text, quote):
@@ -530,6 +562,7 @@ class Semantic:
         from pipeline.config import load_config
         from pipeline.llm import require_local
         llm = load_config().get("llm", {})
+        set_context(llm.get("audit_num_ctx", 8192))
         self.base, self.model = require_local(llm.get("url", "http://localhost:11434")), A.get("model") or llm.get("model", "qwen3:14b")
         self.cache = common.work_dir() / "audit_semantic"
         self.cache.mkdir(exist_ok=True)

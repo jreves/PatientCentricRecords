@@ -30,6 +30,8 @@
   `tumor_marker.changes` shades such a test change on the timeline's marker line, explained on hover.
 - **Source audit and Ollama restarts:** local-model trouble is named (connection refused, timeout, or Ollama's HTTP
   status and message) and transient failures are retried before the check is switched off.
+- **Source audit context:** `[llm] audit_num_ctx` sets the local model's context window for the audit (default 8192).
+  The evidence budgets grow with it; 16384 fits a 14B model in 16 GB of video memory.
 - **Subfolders:** each source folder is read recursively (a portal download often unpacks into a subfolder).
 - **Leak check:** `pipeline verify` no longer mistakes the pipeline's own all-digit document ids for record numbers.
 - **Gathering records:** a guide to which portal records are worth downloading, and how detailed.
@@ -54,6 +56,9 @@
     Number-dense notes (lab tables, a marker spreadsheet) had overflowed the model's context within the character
     budget, so prompts were cut and some answers came back unreadable. A statement citing many notes now shows a
     passage from each, rather than only the first few.
+  - The source audit shows the local model each cited quote first, then the claim's other details while they fit.
+    Matches near the top of a long note (a running history, a spreadsheet's newest rows) had crowded out the quoted
+    passage, so some statements were judged without it. A note cited more than once is shown once.
   - The vitals subtitle no longer says "rose to a peak" when the first weight is the peak.
 
 ## 0.9.0 (continued, before the first push)

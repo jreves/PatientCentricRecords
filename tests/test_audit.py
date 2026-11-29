@@ -135,3 +135,38 @@ def test_number_dense_evidence_fits_the_model_context(audit):
     c2 = audit.claim("x/2", "Narrative", "Visit", "She was seen in clinic and is doing well.")
     assert audit.evidence(c2, prose, [{"doc": "p", "quote": "doing well"}], audit.atoms(c2)) == \
         audit._evidence(c2, prose, [{"doc": "p", "quote": "doing well"}], audit.atoms(c2), (), audit.NOTE_BUDGET, audit.TOTAL_BUDGET)
+
+
+def test_evidence_keeps_the_quoted_passages_first(audit):
+    """Regression (2026-11-29): windows were taken in the note's order and then cut to the budget, so matches near the
+    top (a running history, a spreadsheet's newest rows) crowded out the quoted passage further down, and the model
+    judged a statement without it. Quoted passages now come first, and a note cited twice is shown once."""
+    rows = "\n".join(f"20{y:02}-{m:02}-15 | {20 + (y * 7 + m) % 30}.5 | 0.5 | 32.4" for y in range(25, 15, -1) for m in range(12, 0, -1))
+    history = "Running history: anastrozole 2011, exemestane 2013, everolimus 2014, marker 2013 rising. " * 60
+    docs = {"s": note(audit, "s", f"Date | Marker\n{rows}"),
+            "h": note(audit, "h", f"{history}\nPlan: Zelbrovant 500 mg twice daily initiated 3/14/2017 for progression.")}
+    c = audit.claim("x/3", "Narrative", "M9", "Zelbrovant 500 mg twice daily from 3/14/2017; marker 2017 rows rose from 27.5 to 30.5.")
+    srcs = [{"doc": "h", "quote": "Zelbrovant 500 mg twice daily initiated 3/14/2017"},
+            {"doc": "s", "quote": "2017-08-15 | 27.5"}, {"doc": "s", "quote": "2017-11-15 | 30.5"}]
+    for s in srcs:
+        assert audit.norm_find(docs[s["doc"]]["text"], s["quote"]) is not None
+    ev = audit.evidence(c, docs, srcs, audit.atoms(c))
+    for s in srcs:
+        assert audit.norm_find(ev, s["quote"]) is not None, s["quote"]
+    assert ev.count("[note s,") == 1
+
+
+def test_a_larger_context_grows_the_evidence_budgets(audit, monkeypatch):
+    """2026-11-29: the audit's context window is a setting (`[llm] audit_num_ctx`); the evidence budgets grow with it,
+    and a prompt still fits the window."""
+    for name in ("CTX", "NOTE_BUDGET", "TOTAL_BUDGET"):
+        monkeypatch.setattr(audit, name, getattr(audit, name))
+    audit.set_context(4096)
+    assert (audit.CTX, audit.NOTE_BUDGET, audit.TOTAL_BUDGET) == (8192, 4500, 13000), "never below the default"
+    audit.set_context(16384)
+    assert audit.CTX == 16384 and audit.TOTAL_BUDGET > 2 * 13000 and audit.NOTE_BUDGET > 2 * 4500
+    rows = "\n".join(f"2025-{m:02}-{d:02} | {40 + m + d / 10:.1f} | 0.5 | 32.4" for m in range(1, 13) for d in range(1, 29))
+    docs = {f"n{i}": note(audit, f"n{i}", f"MARKER HISTORY\n{rows}") for i in range(4)}
+    c = audit.claim("x/4", "Open questions", "Marker", "The marker rose from 41.1 on 1/1/2025 to 64.8 on 12/28/2025.")
+    ev = audit.evidence(c, docs, [{"doc": f"n{i}", "quote": "2025-01-01 | 41.1"} for i in range(4)], audit.atoms(c))
+    assert audit.est_tokens(audit.SEM_PROMPT.format(claim=c["text"], evidence=ev)) <= audit.CTX - audit.ANSWER

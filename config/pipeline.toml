@@ -40,6 +40,9 @@ url = "http://localhost:11434"
 model = "qwen3:14b"
 think = false
 num_ctx = 8192
+# The source audit's context window (reports/audit.py). Larger lets a statement citing many notes show more of each;
+# it costs video memory (~1.3 GB per extra 8K tokens for a 14B model). Keep the model 100% on the GPU (`ollama ps`).
+audit_num_ctx = 8192
 timeout_s = 900
 max_chunk_chars = 3500
 

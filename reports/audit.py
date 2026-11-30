@@ -381,7 +381,7 @@ def atoms(c):
         if unit.lower() == "gy":   # radiation doses are often written in cGy (20 Gy = 2000 cGy)
             qs.append(f"{float(num) * 100:g}cgy")
         add("amount", f"{num} {unit}", lambda doc, qs=qs: any(q in doc["norm"] for q in qs))
-    for term in TERMS:
+    for term in sorted(TERMS):   # sorted: a set's order changes per run, and the order shapes the evidence
         if re.search(rf"(?<![a-z]){re.escape(term)}(?![a-z])", t):
             alts = [term] + SYNONYMS.get(term, [])
             add("term", term, lambda doc, alts=alts: any(a in doc["norm"] for a in alts))
@@ -437,9 +437,38 @@ SEM_SCHEMA = {"type": "object", "required": ["facts"], "properties": {"facts": {
         "fact": {"type": "string"}, "supported": {"type": "boolean"}, "evidence": {"type": "string"}}}}}}
 
 
+SCHEMA_V = 3   # 3: the fact list and its strings are capped (max_facts, FACT_LEN); answers cached as unreadable under an older schema are re-asked
+
+
+FACT_LEN, EVIDENCE_LEN = 200, 160   # characters per fact and per evidence quote in the answer
+
+
+def max_facts(text):
+    """The most facts the model may list for a statement: about two per clause, at most 20, so that a full answer
+    (about 110 tokens a fact at the length limits) fits in ANSWER tokens. Without a cap the model sometimes repeated
+    one fact, or listed facts from the excerpts, until the answer was cut off and the JSON could not be read
+    (2026-11-29)."""
+    parts = [p for p in re.split(r"[,;:()]|\.(?!\d)|\s(?:and|then|with|after|before)\s", strip_html(text)) if p.strip()]
+    return max(8, min(20, 4 + 2 * len(parts)))
+
+
+def schema(text):
+    s = json.loads(json.dumps(SEM_SCHEMA))
+    facts = s["properties"]["facts"]
+    facts["maxItems"] = max_facts(text)
+    facts["items"]["properties"]["fact"]["maxLength"] = FACT_LEN
+    facts["items"]["properties"]["evidence"]["maxLength"] = EVIDENCE_LEN
+    return s
+
+
 def verdict(answer):
-    """supported / partial / unsupported from the model's fact-by-fact answer."""
-    facts = answer.get("facts") or []
+    """supported / partial / unsupported from the model's fact-by-fact answer (a fact listed twice counts once)."""
+    facts, seen = [], set()
+    for f in answer.get("facts") or []:
+        k = re.sub(r"\W+", " ", str(f.get("fact", ""))).strip().lower()
+        if k not in seen:
+            seen.add(k)
+            facts.append(f)
     ok = [f for f in facts if f.get("supported")]
     v = "supported" if facts and len(ok) == len(facts) else "unsupported" if not ok else "partial"
     return {"verdict": v, "facts": len(facts), "supported": len(ok),
@@ -486,10 +515,10 @@ def evidence(c, docs, srcs, atom_list, family=()):
 def _evidence(c, docs, srcs, atom_list, family, budget, total):
     """A short note whole; a long one as passages around the quote, each detail, each number and each content word of
     the claim. Then the family's reports, which count as support for what they state."""
-    words = sorted(content_words(c["text"]), key=len, reverse=True)[:25]
+    words = sorted(content_words(c["text"]), key=lambda w: (-len(w), w))[:25]   # sorted fully: a set's order changes per run
     numbers = set(re.findall(r"(?<![\d.])\d+(?:\.\d+)?(?![\d])", strip_html(c["text"])))
     keys = [disp.lstrip("~").replace("Dr. ", "").lower() for _, disp, _ in atom_list]
-    keys += [n for n in numbers if len(n) >= 2] + words
+    keys += sorted(n for n in numbers if len(n) >= 2) + words
     quotes = {}   # each cited note once, with all of its quotes
     for s in srcs:
         quotes.setdefault(s["doc"], []).append(s.get("quote", ""))
@@ -577,10 +606,14 @@ class Semantic:
         if f.exists():
             self.hits += 1
             cached = json.loads(f.read_text(encoding="utf-8"))
-            return UNREADABLE if cached.get("unreadable") else verdict(cached)
+            if not cached.get("unreadable"):
+                return verdict(cached)
+            if cached.get("schema", 1) >= SCHEMA_V or not self.ok:
+                return UNREADABLE
+            self.hits -= 1   # unreadable under an older schema: ask again
         if not self.ok:
             return None
-        body = {"model": self.model, "stream": False, "think": False, "format": SEM_SCHEMA,
+        body = {"model": self.model, "stream": False, "think": False, "format": schema(c["text"]),
                 "messages": [{"role": "user", "content": prompt}], "options": {"temperature": 0, "num_ctx": CTX, "num_predict": 1200}}
         out = None
         for attempt in range(2):   # a malformed answer (e.g. JSON cut off) is retried once, with more room
@@ -596,7 +629,7 @@ class Semantic:
         self.calls += 1
         if out is None:   # cached too, so reruns don't re-ask; a changed claim or citation gets a fresh check
             self.bad += 1
-            f.write_text(json.dumps({"unreadable": True}), encoding="utf-8")
+            f.write_text(json.dumps({"unreadable": True, "schema": SCHEMA_V}), encoding="utf-8")
             return UNREADABLE
         f.write_text(json.dumps(out), encoding="utf-8")
         return verdict(out)

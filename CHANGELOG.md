@@ -32,6 +32,11 @@
   status and message) and transient failures are retried before the check is switched off.
 - **Source audit context:** `[llm] audit_num_ctx` sets the local model's context window for the audit (default 8192).
   The evidence budgets grow with it; 16384 fits a 14B model in 16 GB of video memory.
+- **Source audit, readable and repeatable answers:** the local model's answer is capped (about two facts per clause,
+  at most 20, each fact and quote of limited length), so a model that repeats a fact or lists facts from the excerpts
+  no longer runs past its answer limit into unreadable JSON; a fact listed twice counts once, and answers cached as
+  unreadable are asked again. The evidence passages are now chosen in a fixed order, so a rerun builds the same
+  prompts, hits the cache, and gives the same verdicts (before, about 20 statements were re-checked on every run).
 - **Subfolders:** each source folder is read recursively (a portal download often unpacks into a subfolder).
 - **Leak check:** `pipeline verify` no longer mistakes the pipeline's own all-digit document ids for record numbers.
 - **Gathering records:** a guide to which portal records are worth downloading, and how detailed.

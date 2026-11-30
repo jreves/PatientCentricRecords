@@ -170,3 +170,58 @@ def test_a_larger_context_grows_the_evidence_budgets(audit, monkeypatch):
     c = audit.claim("x/4", "Open questions", "Marker", "The marker rose from 41.1 on 1/1/2025 to 64.8 on 12/28/2025.")
     ev = audit.evidence(c, docs, [{"doc": f"n{i}", "quote": "2025-01-01 | 41.1"} for i in range(4)], audit.atoms(c))
     assert audit.est_tokens(audit.SEM_PROMPT.format(claim=c["text"], evidence=ev)) <= audit.CTX - audit.ANSWER
+
+
+def test_the_models_fact_list_is_capped_and_deduplicated(audit):
+    """Regression (2026-11-29): the model sometimes repeated one fact until its answer was cut off, so the JSON could
+    not be read. The answer schema now caps the list (about two facts per clause), a fact listed twice counts once, and
+    an answer cached as unreadable under the older schema is asked again."""
+    short = audit.max_facts("PET: normal.")
+    long = audit.max_facts("Stem 12 mm (left knee), 50 mm extension, 28 mm head, 32 mm liner (Acme, catalog not recorded). Revised 6/2019")
+    assert 8 <= short < long <= 20
+    assert audit.schema("PET: normal.")["properties"]["facts"]["maxItems"] == short
+    assert "maxItems" not in audit.SEM_SCHEMA["properties"]["facts"]
+    v = audit.verdict({"facts": [{"fact": "50 mm extension", "supported": True}] + [{"fact": "Revised 6/2019.", "supported": False}] * 9})
+    assert (v["verdict"], v["facts"], v["supported"]) == ("partial", 2, 1)
+
+
+def test_unreadable_answers_from_an_older_schema_are_asked_again(audit, monkeypatch):
+    import json
+    sem = audit.Semantic()
+    c = audit.claim("x/5", "Implants", "Stem", "Stem 12 mm.")
+    asked = []
+    monkeypatch.setattr(sem, "_ask", lambda body: asked.append(body) or '{"facts": [{"fact": "Stem 12 mm", "supported": true, "evidence": "12 mm"}]}')
+    import hashlib
+    key = hashlib.sha256(f"{sem.model}|{audit.SEM_PROMPT.format(claim=c['text'], evidence='ev')}".encode()).hexdigest()[:24]
+    (sem.cache / f"{key}.json").write_text(json.dumps({"unreadable": True}), encoding="utf-8")
+    assert sem.check(c, "ev")["verdict"] == "supported" and len(asked) == 1
+    assert asked[0]["format"]["properties"]["facts"]["maxItems"] == audit.max_facts(c["text"])
+    (sem.cache / f"{key}.json").write_text(json.dumps({"unreadable": True, "schema": audit.SCHEMA_V}), encoding="utf-8")
+    assert sem.check(c, "ev")["verdict"] == "unreadable" and len(asked) == 1, "unreadable under the current schema: not re-asked"
+
+
+def test_evidence_is_the_same_on_every_run():
+    """Regression (2026-11-29): the evidence's search words came from sets, whose order changes with each run's hash
+    seed, so a long note's passages (and the prompt, and the cache key) changed between runs: ~20 fresh checks per run
+    and verdicts that drifted. The words are now sorted fully (and the drug and test names, TERMS: checked on the real
+    case, identical prompts under four hash seeds)."""
+    import os
+    import subprocess
+    import sys
+    code = """
+import pathlib, sys
+from reports import case as cm
+cm.load(pathlib.Path('examples/case'))
+from reports import audit as a
+ws = ['wor' + x + y + 'k' for x in 'bcdfghjklm' for y in 'aeiou'] + ['gemcitabine', 'capecitabine', 'fulvestrant', 'palbociclib', 'letrozole', 'exemestane']
+text = 'Filler sentence. ' + ''.join(w + ' ' + 'Seen in clinic today. ' * 30 for w in ws)
+d = a.doc_dates(text)
+docs = {'n': {'id': 'n', 'text': text, 'norm': a.norm(text), 'days': d[0], 'months': d[1], 'date': '', 'type': '', 'clinic': ''}}
+c = a.claim('x', 'N', 'L', ' '.join(ws[::2]))
+sys.stdout.write(a._evidence(c, docs, [{'doc': 'n', 'quote': 'Filler sentence'}], a.atoms(c), (), 3000, 3000))
+"""
+    root = pathlib.Path(__file__).resolve().parent.parent
+    outs = {subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, check=True,
+                           env={**os.environ, "PYTHONHASHSEED": seed, "PCR_OUT": str(root / "examples")}).stdout
+            for seed in ("1", "2", "3", "4")}
+    assert len(outs) == 1 and next(iter(outs))

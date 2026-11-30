@@ -542,8 +542,8 @@ def test_standalone_verify_ignores_document_ids():
     id; an all-digit id (a sha prefix) looked like a long record number. Only the pipeline's own ids are masked."""
     from pipeline.__main__ import mask_doc_ids
     from pipeline.verify import WARN_PATTERNS
-    text = "doc_id: 7044536025\nAlso quoted in 7044536025-s3 and ab12cd34ef.\nAccount 8812345678 on file."
-    masked = mask_doc_ids(text, {"7044536025", "ab12cd34ef"})
+    text = "doc_id: 5550123409\nAlso quoted in 5550123409-s3 and ab12cd34ef.\nAccount 8812345678 on file."
+    masked = mask_doc_ids(text, {"5550123409", "ab12cd34ef"})
     assert masked.count("[DOC]") == 3 and "8812345678" in masked
     rx = dict(WARN_PATTERNS)["long-number"]
     assert [m.group("v") for m in rx.finditer(masked)] == ["8812345678"], "a real long number is still flagged"

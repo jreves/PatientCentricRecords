@@ -10,6 +10,7 @@ no record was not given. Without that list, scheduled doses are shown as not con
 start partway through (``infusion_records_from``), doses before that date are not confirmed either."""
 import html
 import re
+import textwrap
 from datetime import date, timedelta
 
 import yaml
@@ -299,6 +300,18 @@ def panel(reg, c, cur, keys, data, W=600, H=128):
     return f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="{e(label)} through cycle {c.n}">{"".join(s)}</svg>'
 
 
+CHAR_W = 3.8   # average width of a 9px character in viewBox units (measured ~3.6 on the printed page)
+
+
+def detail_lines(text, width, most=2):
+    """`text` wrapped to `width` px, `most` lines at most; the last line ends in "…" when it had to be cut."""
+    lines = textwrap.wrap(text, max(8, int(width / CHAR_W)))
+    if len(lines) > most:
+        lines = lines[:most]
+        lines[-1] = textwrap.shorten(lines[-1] + " …", int(width / CHAR_W), placeholder="…").rstrip(" …") + "…"
+    return lines
+
+
 def dose_strip(reg, c, cur, effects, W=1230):
     """Dose days of the detail cycle (and the cycle in progress) with their status, and side effects pinned to their day."""
     L, R = 46, 14
@@ -309,16 +322,24 @@ def dose_strip(reg, c, cur, effects, W=1230):
         s.append(f'<text x="{L - 6}" y="{yy + 4}" text-anchor="end" font-size="11" font-weight="650" '
                  f'fill="{"var(--text-secondary)" if faint else "var(--text-primary)"}">C{cy.n}</text>'
                  f'<line x1="{L}" x2="{W - R}" y1="{yy}" y2="{yy}" stroke="var(--grid)"/>')
-        for day, d, st, det in cy.doses():
+        doses = list(cy.doses())
+        t = (reg.today - cy.start).days + 1 if cy is cur else None
+        for i, (day, d, st, det) in enumerate(doses):
             col = {"given": "var(--series-3)", "not given": "var(--series-2)", "not confirmed": "var(--text-secondary)",
                    "expected": "var(--text-muted)"}[st]
+            # The detail stops before the next dose's mark (or today's line, or the edge): wrapped to two lines at most.
+            stops = [x(dd) - 15 for dd, *_ in doses[i + 1:]] + ([x(t) - 40] if t and t > day else []) + [W - R - 10]
+            lines = detail_lines(f'{st}{": " + det if det and st != "expected" else ""}', min(stops) - x(day) - 9)
             s.append(f'<text x="{x(day):.1f}" y="{yy + 5}" text-anchor="middle" font-size="14" fill="{col}">{STATUS_MARK[st]}</text>'
                      f'<text x="{x(day) + 9:.1f}" y="{yy + 4}" font-size="9.5" fill="var(--text-primary)">D{day} {e(common.fmt(d.isoformat()))}</text>'
-                     f'<text x="{x(day) + 9:.1f}" y="{yy + 15}" font-size="9" fill="var(--text-secondary)">{e(st)}{": " + e(det) if det and st != "expected" else ""}</text>')
-        if cy is cur:
-            t = (reg.today - cy.start).days + 1
+                     + "".join(f'<text x="{x(day) + 9:.1f}" y="{yy + 15 + 10 * k}" font-size="9" fill="var(--text-secondary)">{e(ln)}</text>'
+                               for k, ln in enumerate(lines)))
+        if t:
+            label = f"today, day {t}"
+            right = x(t) + 4 + CHAR_W * len(label) > W - R
             s.append(f'<line x1="{x(t):.1f}" x2="{x(t):.1f}" y1="{yy - 12}" y2="{yy + 20}" stroke="var(--series-2)" stroke-width="1.5"/>'
-                     f'<text x="{x(t) + 9:.1f}" y="{yy + 27}" font-size="9" fill="var(--series-2)">today, day {t}</text>')
+                     f'<text x="{x(t) + (-4 if right else 4):.1f}" y="{yy - 15}" text-anchor="{"end" if right else "start"}" font-size="9" '
+                     f'fill="var(--series-2)">{label}</text>')
     row_y = {cy.n: yy for cy, yy in rows}
     for i, (d, txt, _) in enumerate(effects):
         cy = reg.cycle_of(D(d))

@@ -65,6 +65,11 @@
     Matches near the top of a long note (a running history, a spreadsheet's newest rows) had crowded out the quoted
     passage, so some statements were judged without it. A note cited more than once is shown once.
   - The vitals subtitle no longer says "rose to a peak" when the first weight is the peak.
+  - Vitals: a weight the patient reports as one value at a telemedicine visit ("weight today is approximately …",
+    "current weight is around …") is charted like a reported range; a usual weight is not. Weight labels that crowd
+    the recent end of the chart are stacked below the data with leader lines.
+  - Cycles report: a long dose note wraps before the next dose or the "today" line instead of running into it, and the
+    "today" label stays on the page at the end of a cycle.
 
 ## 0.9.0 (continued, before the first push)
 

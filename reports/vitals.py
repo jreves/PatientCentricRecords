@@ -17,8 +17,16 @@ WEIGHT = [re.compile(r"Weight: (\d{2,3}(?:\.\d+)?) ?lb\b"), re.compile(r"Weight:
 PAIN = re.compile(r"Pain Scale: (\d{1,2})\b")
 KPS = re.compile(r"Karnofsky:? (\d{2,3})(?:-(\d{2,3}))?%")
 PPS = re.compile(r"Palliative Performance Scale\s*\n\s*(\d{2,3})%")
-# A weight the patient reports in the narrative (telemedicine visits have no vitals line), e.g. "weight today is approximately 145-147 lb"
-REPORTED = re.compile(r"[Ww]eight[^.\n]{0,40}?(\d{2,3})\s*-\s*(\d{2,3}) ?lb")
+# A weight the patient reports in the narrative (telemedicine visits have no vitals line), e.g. "weight today is approximately 151-153 lb"
+# or a single value said to be today's: "weight today is approximately 128 lb", "Current weight is around 152 lbs" (not a usual or
+# past weight, and not a bare "weight ... 139 lb", which a note may contradict elsewhere).
+REPORTED = re.compile(r"[Ww]eight[^.\n]{0,40}?(\d{2,3})\s*-\s*(\d{2,3}) ?lb"
+                      r"|(?:[Ww]eight today|[Cc]urrent weight)[^.\n\d]{0,20}?(?:approximately|about|around|~)\s*(\d{2,3}) ?lb")
+
+
+def rep_text(lo, hi):
+    """A reported weight: "151–153 lb", or "about 128 lb" for a single value."""
+    return f"{lo}–{hi} lb" if lo != hi else f"about {lo} lb"
 ERAS = []   # treatment eras on the axis, set in parse()
 ERA_COL = {"endo": "var(--series-1)", "chemo": "var(--series-2)", "adc": "var(--series-3)", "targ": "var(--series-6)", "immuno": "var(--series-5)"}
 
@@ -50,8 +58,9 @@ def parse():
                 src.setdefault(d, f.name.split("_")[1])
                 break
         m = REPORTED.search(text)
-        if m and d not in out["weight"]:
-            out["reported"][d] = (int(m.group(1)), int(m.group(2)))
+        lo, hi = ((int(m.group(1)), int(m.group(2))) if m.group(1) else (int(m.group(3)),) * 2) if m else (0, 0)
+        if m and d not in out["weight"] and 80 <= lo <= hi <= 250:
+            out["reported"][d] = (lo, hi)
             src.setdefault(d, f.name.split("_")[1])
         m = PPS.search(text)
         if m:
@@ -115,10 +124,7 @@ def chart(data):
     wlo, whi, wticks = weight_axis(w)
     yv = panel("Weight", "lb", w, 300, wlo, whi, wticks, "{:g}")
     hi_p, lo_p = max(w, key=lambda p: p[1]), min(w, key=lambda p: p[1])
-    for d, v in dict.fromkeys([w[0], hi_p, lo_p, w[-1]]):
-        anc, dx = ("end", -6) if x(d) > W - R - 120 else ("start", 6)
-        s.append(f'<text x="{x(d) + dx:.1f}" y="{yv(v) - 6:.1f}" text-anchor="{anc}" font-size="10" font-weight="600" fill="var(--text-primary)" '
-                 f'stroke="var(--surface-1)" stroke-width="3" paint-order="stroke">{v:g} lb ({common.fmt(d)})</text>')
+    # Marks first: each reported weight is an open circle (with its range), joined to the measured weight before it.
     for d, (lo, hi) in sorted(data["reported"].items()):
         mid = (lo + hi) / 2
         prev = max((p for p in w if p[0] < d), default=None)
@@ -126,9 +132,40 @@ def chart(data):
             s.append(f'<line x1="{x(prev[0]):.1f}" y1="{yv(prev[1]):.1f}" x2="{x(d):.1f}" y2="{yv(mid):.1f}" stroke="var(--text-primary)" '
                      f'stroke-width="1.3" stroke-dasharray="3 3"/>')
         s.append(f'<line x1="{x(d):.1f}" x2="{x(d):.1f}" y1="{yv(hi):.1f}" y2="{yv(lo):.1f}" stroke="var(--text-primary)" stroke-width="1.5"/>'
-                 f'<circle cx="{x(d):.1f}" cy="{yv(mid):.1f}" r="3.6" fill="var(--surface-1)" stroke="var(--text-primary)" stroke-width="1.6"/>'
-                 f'<text x="{x(d) - 4:.1f}" y="{yv(lo) + 15:.1f}" text-anchor="end" font-size="10" font-weight="600" fill="var(--text-primary)" '
-                 f'stroke="var(--surface-1)" stroke-width="3" paint-order="stroke">{lo}–{hi} lb reported ({common.fmt(d)})</text>')
+                 f'<circle cx="{x(d):.1f}" cy="{yv(mid):.1f}" r="3.6" fill="var(--surface-1)" stroke="var(--text-primary)" stroke-width="1.6"/>')
+    # Then labels, each above or below all the data under it and clear of the labels already placed.
+    marks = [(x(d), yv(v)) for d, v in w] + [(x(d), yv(b)) for d, r in data["reported"].items() for b in r]
+    boxes, leaders, texts = [], [], []   # label boxes (x0, x1, baseline); leaders are drawn before every label, so halos cover them
+    lw = lambda t: 5.7 * len(t)   # estimated width of a 10px bold label
+    clear = lambda x0, x1, yy: not any(x0 < bx1 + 4 and bx0 < x1 + 4 and abs(yy - by) < 12 for bx0, bx1, by in boxes)
+    top, bottom = yv(whi) + 10, yv(wlo) - 4
+    # The first, highest and lowest weights sit just above their points; the latest weight and the reported ones, which crowd the
+    # recent end of the axis, go below the data there.
+    labels = [(f"{v:g} lb ({common.fmt(d)})", d, yv(v), "fixed") for d, v in dict.fromkeys([w[0], hi_p, lo_p])]
+    labels += [(f"{w[-1][1]:g} lb ({common.fmt(w[-1][0])})", w[-1][0], yv(w[-1][1]), "below")] if w[-1] not in labels else []
+    labels += [(f"{rep_text(lo, hi)} reported ({common.fmt(d)})", d, yv(lo), "below") for d, (lo, hi) in sorted(data["reported"].items())]
+    for t, d, own, pref in labels:
+        if pref == "fixed":
+            anc, dx = ("end", -6) if x(d) > W - R - 120 else ("start", 6)
+            x0 = x(d) + dx - (lw(t) if anc == "end" else 0)
+            boxes.append((x0, x0 + lw(t), own - 6))
+            texts.append(f'<text x="{x(d) + dx:.1f}" y="{own - 6:.1f}" text-anchor="{anc}" font-size="10" font-weight="600" fill="var(--text-primary)" '
+                     f'stroke="var(--surface-1)" stroke-width="3" paint-order="stroke">{e(t)}</text>')
+            continue
+        anc, dx = ("end", -6) if x(d) > W - R - 160 else ("start", 6)
+        x0 = x(d) + dx - (lw(t) if anc == "end" else 0)
+        ys = [my for mx, my in marks if x0 - 8 <= mx <= x0 + lw(t) + 8] + [own]
+        above = [min(ys) - 7 - 13 * k for k in range(6)]
+        below = [max(ys) + 15 + 13 * k for k in range(6)]
+        cands = [c for c in ((above + below) if pref == "above" else (below + above)) if top <= c <= bottom]
+        ly = next((c for c in cands if clear(x0, x0 + lw(t), c)), cands[0] if cands else own - 6)
+        boxes.append((x0, x0 + lw(t), ly))
+        if abs(ly - own) > 22:   # a leader from the label to its mark
+            leaders.append(f'<line x1="{x(d):.1f}" y1="{own + (4 if ly > own else -4):.1f}" x2="{x(d):.1f}" y2="{ly + (-10 if ly > own else 3):.1f}" '
+                     f'stroke="var(--text-muted)" stroke-width="0.8"/>')
+        texts.append(f'<text x="{x(d) + dx:.1f}" y="{ly:.1f}" text-anchor="{anc}" font-size="10" font-weight="600" fill="var(--text-primary)" '
+                 f'stroke="var(--surface-1)" stroke-width="3" paint-order="stroke">{e(t)}</text>')
+    s += leaders + texts
     y += 300
     s.append(f'<line x1="{L}" x2="{W - R}" y1="{y - 4}" y2="{y - 4}" stroke="var(--grid)"/>')
     k = sorted(data["kps"].items())
@@ -158,7 +195,7 @@ def chart(data):
 def table(data, src):
     ds = sorted(set(data["weight"]) | set(data["kps"]) | set(data["pain"]) | set(data["pps"]) | set(data["reported"]), reverse=True)
     wt = lambda d: (f"{data['weight'][d]:g}" if d in data["weight"]
-                    else f"{data['reported'][d][0]}–{data['reported'][d][1]} (reported)" if d in data["reported"] else "–")
+                    else f"{rep_text(*data['reported'][d]).removesuffix(' lb')} (reported)" if d in data["reported"] else "–")
     kp = lambda d: (f"{data['kps'][d][0]}–{data['kps'][d][1]}%" if data["kps"][d][0] != data["kps"][d][1] else f"{data['kps'][d][0]}%") if d in data["kps"] else "–"
     rows = "".join(f'<tr><td class="n">{common.fmt(d)}</td><td>{wt(d)}</td><td>{kp(d)}</td><td>{f"{data['pps'][d]}%" if d in data["pps"] else "–"}</td><td>{data["pain"].get(d, "–")}</td>'
                    f'<td class="muted">{e(src.get(d, ""))}</td></tr>' for d in ds)
@@ -183,7 +220,8 @@ def main():
     w = sorted(data["weight"].items())
     peak = max(w, key=lambda p: p[1])
     change = (w[-1][1] - peak[1]) / peak[1] * 100
-    rep = "; ".join(f"{lo}–{hi} lb" for d, (lo, hi) in sorted(data["reported"].items())) or "no weight"
+    reps = [f"{rep_text(lo, hi)} ({common.fmt(d)})" for d, (lo, hi) in sorted(data["reported"].items())]
+    rep = (", ".join(reps[:-1]) + " and " + reps[-1] if len(reps) > 1 else "".join(reps)) or "no weight"
     counts = (f'{len(data["weight"])} measured weights, {len(data["kps"])} Karnofsky scores, {len(data["pps"])} Palliative Performance Scale '
               f'scores, {len(data["pain"])} pain scores.')
     if peak[0] in (w[0][0], w[-1][0]):   # no rise-then-fall to describe

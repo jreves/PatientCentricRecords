@@ -88,3 +88,25 @@ def test_results_keep_two_methods_on_one_day(tmp_path, monkeypatch):
     r = labs.results(r"CA 15-3", r"U/mL")
     assert r["2026-03-16"] == [(24.0, "visit-note table", ["ef56ab12cd"])]
     assert r["2026-04-06"] == [(22.1, "Marker Rebaseline", ["cd34ef56ab", "ef56ab12cd"]), (31.5, "Marker panel", ["cd34ef56ab", "ef56ab12cd"])]
+
+
+def test_reported_weight_single_value_and_range(example):
+    """2026-12-03: a telemedicine note's own weight ("weight today is approximately 128 lb") is read like a range; a usual or
+    past weight earlier in the sentence, or a bare "stable at approximately ..." is not."""
+    from reports import vitals
+    m = lambda t: (lambda r: r and r.groups())(vitals.REPORTED.search(t))
+    assert m("Reported weight today is approximately 151-153 lb.")[:2] == ("151", "153")
+    assert m("Appetite is fair; weight today is approximately 128 lb. Bowels regular.")[2] == "128"
+    assert m("Before treatment she weighed about 170 lbs; current weight is around 152 lbs.")[2] == "152"
+    assert m("Her weight has held steady at approximately 139 lb.") is None
+    assert vitals.rep_text(151, 153) == "151–153 lb" and vitals.rep_text(128, 128) == "about 128 lb"
+
+
+def test_cycle_dose_notes_wrap_before_the_next_mark():
+    """2026-12-03: a long not-given note ran into the "today" line; it now wraps to the room before the next mark."""
+    from reports import cycles
+    text = "not given: held for low counts at the day-15 check; the infusion record for that visit lists no gemcitabine"
+    lines = cycles.detail_lines(text, 200)
+    assert 1 < len(lines) <= 2 and all(len(l) * cycles.CHAR_W <= 200 for l in lines)
+    cut = cycles.detail_lines(text * 3, 120)
+    assert len(cut) == 2 and cut[-1].endswith("…")

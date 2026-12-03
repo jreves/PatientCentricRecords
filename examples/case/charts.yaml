@@ -5,9 +5,9 @@ charts:
     type: oncology            # oncology | hospital | visits (see docs/case-file.md)
     id: cancer
     aria: "Cancer treatment timeline; the tables below list the same data."
-    ranges:                   # named time windows: [from, to]
-      all: [2015-01-01, 2026-12-31]
-      met: [2020-10-01, 2026-12-31]
+    ranges:                   # named time windows: [from, to]; "@today+14" rolls with the build date
+      all: [2015-01-01, "@today+14"]
+      met: [2020-10-01, "@today+14"]
     defaultRange: met
     lanes:                    # top to bottom; h = height in px
       - {id: sys, label: "Systemic therapy", h: 58, labels: above, barH: 14}
@@ -46,7 +46,7 @@ charts:
     id: hosp
     aria: "Procedures, emergency visits and hospital stays; the tables below list the same data."
     labelWidth: 150
-    ranges: {all: [2015-01-01, 2026-12-31], recent: [2020-10-01, 2026-12-31]}
+    ranges: {all: [2015-01-01, "@today+14"], recent: [2020-10-01, "@today+14"]}
     defaultRange: recent
     lanes:
       - {id: ops, label: "Surgery and\nprocedures", h: 46}

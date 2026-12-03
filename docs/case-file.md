@@ -16,7 +16,8 @@ family knows. Mark uncertain dates as approximate rather than guessing.
   `charts.yaml` and `reports.yaml`).
 - **Dates** are ISO (`2024-03-14`), quoted or not. Inside prose and table cells, write dates the way readers expect
   (`3/2024`).
-- **`@today`** as a value means `dates.today`. Use it for anything ongoing, so the bars extend when you rebuild.
+- **`@today`** as a value means `dates.today`. Use it for anything ongoing, so the bars extend when you rebuild. `@today+N`
+  and `@today-N` mean N days after or before it.
 - **Color classes** (`cls`) name a color token from `reports/templates/base.css`: `--series-1` … `--series-6`.
 - **HTML** is allowed only where noted (a few table cells and the emergency diagnosis line).
 - **`texts:`** holds the prose fragments: page subtitles, footnotes. They can use `{built}`, `{today}`,
@@ -116,7 +117,9 @@ pipeline.
   procedure]`; `clinics` rules (`{prefix, shape}`); `procedure_lanes` (`{contains, lane, row}`) and
   `procedure_shapes` (`{contains, shape}`) place procedures named in a visit; `notes` (`[date, text]`) in `notes_lane`.
 
-Every chart needs `id`, `aria` (a text description for screen readers), `ranges` (`name: [from, to]`),
+Every chart needs `id`, `aria` (a text description for screen readers), `ranges` (`name: [from, to]`; a "present"
+window ends at `"@today+14"` so it rolls forward with each build, and any end later than today plus `end_margin_days`,
+default 14, is trimmed to it, so a full-year window stops near today),
 `defaultRange`, `lanes` (`{id, label, h}`; optional `barH`, `labels: above`, `markerTop`), `cls`, and `legend` items:
 `[sw, --series-n, label]` for a color swatch, `[held, "", ""]` for the held pattern, `[txt, symbol, label]`.
 `guide_kinds` draws dashed vertical guides at events of those kinds.

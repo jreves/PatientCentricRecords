@@ -37,6 +37,10 @@
   no longer runs past its answer limit into unreadable JSON; a fact listed twice counts once, and answers cached as
   unreadable are asked again. The evidence passages are now chosen in a fixed order, so a rerun builds the same
   prompts, hits the cache, and gives the same verdicts (before, about 20 statements were re-checked on every run).
+- **Rolling chart ranges:** a case value can be `@today+N` or `@today-N` (days from the build date), so a "present"
+  window written as `[from, "@today+14"]` moves forward with every build. A range end later than today plus
+  `end_margin_days` (default 14) is trimmed to it, so a full-year window stops near today. Before, a fixed end could
+  leave the newest visits off the chart.
 - **Subfolders:** each source folder is read recursively (a portal download often unpacks into a subfolder).
 - **Leak check:** `pipeline verify` no longer mistakes the pipeline's own all-digit document ids for record numbers.
 - **Gathering records:** a guide to which portal records are worth downloading, and how detailed.

@@ -110,3 +110,16 @@ def test_cycle_dose_notes_wrap_before_the_next_mark():
     assert 1 < len(lines) <= 2 and all(len(l) * cycles.CHAR_W <= 200 for l in lines)
     cut = cycles.detail_lines(text * 3, 120)
     assert len(cut) == 2 and cut[-1].endswith("…")
+
+
+def test_chart_ranges_roll_with_the_build_date(example):
+    """2026-12-03: "present" windows had fixed ends that new visits ran past. "@today+14" rolls with dates.today, and an
+    end later than today plus end_margin_days is trimmed to it."""
+    from reports import case as case_mod, timeline
+    assert case_mod._resolve(["@today", "@today+14", "@today-3", "2030-01-01"], "2026-10-01") == \
+        ["2026-10-01", "2026-10-15", "2026-09-28", "2030-01-01"]
+    spec = {"ranges": {"all": ["2015-01-01", "2026-10-15"], "year": ["2026-01-01", "2026-12-31"], "past": ["2019-01-01", "2020-06-30"]}}
+    assert timeline.ranges(spec) == {"all": ["2015-01-01", "2026-10-15"], "year": ["2026-01-01", "2026-10-15"],
+                                     "past": ["2019-01-01", "2020-06-30"]}
+    assert timeline.ranges(dict(spec, end_margin_days=30))["year"] == ["2026-01-01", "2026-10-31"]
+    assert example["charts"]["cancer"]["ranges"]["all"][1] == "2026-10-15"

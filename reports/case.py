@@ -4,12 +4,13 @@ The case lives outside the repository (default ``analysis/case/``, git-ignored) 
 in name order, plus the narrative ``document.html`` for the full timeline. Claude (or the user) writes these from the
 published, de-identified notes in ``filtered/`` -- never from the raw sources. See docs/case-file.md for the schema.
 
-Values may use ``@today`` for "the build date", so ongoing treatments extend automatically.
+Values may use ``@today`` for "the build date", so ongoing treatments extend automatically, and ``@today+N`` / ``@today-N`` for
+N days after or before it.
 """
 import os
 import pathlib
 import re
-from datetime import date
+from datetime import date, timedelta
 
 import yaml
 
@@ -30,7 +31,10 @@ def _resolve(obj, today):
     if isinstance(obj, date):
         return obj.isoformat()
     if isinstance(obj, str):
-        return today if obj == "@today" else obj
+        m = re.fullmatch(r"@today(?:([+-]\d+))?", obj)
+        if m and today:   # "@today", or "@today+14" / "@today-7": days from the case's today
+            return (date.fromisoformat(today) + timedelta(days=int(m.group(1) or 0))).isoformat()
+        return obj
     if isinstance(obj, list):
         return [_resolve(x, today) for x in obj]
     if isinstance(obj, dict):

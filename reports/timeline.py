@@ -141,10 +141,17 @@ def build_oncology(spec):
     for d, shape, text in C().get("imaging", []):
         markers.append(dict(lane=spec["imaging_lane"], date=d, shape=shape, title="Imaging", text=text, ctx=ca_point(d)))
     m = C()["tumor_marker"]
-    return dict(id=spec["id"], aria=spec["aria"], ranges=spec["ranges"], defaultRange=spec["defaultRange"], lanes=spec["lanes"], bars=bars,
+    return dict(id=spec["id"], aria=spec["aria"], ranges=ranges(spec), defaultRange=spec["defaultRange"], lanes=spec["lanes"], bars=bars,
                 markers=markers, guides=guides(spec.get("guide_kinds", [])), today=C().today,
                 line=dict(title=f"{m['name']} ({m['unit']})", label=m["name"], unit=m["unit"], uln=m["uln"], points=ca_points(),
                           changes=m.get("changes", [])), cls=spec["cls"])
+
+
+def ranges(spec):
+    """The chart's named windows. An end may roll with the build date ("@today+14"); an end later than today plus the
+    chart's `end_margin_days` (default 14) is trimmed to it, so a "2026 (full year)" window doesn't show empty months."""
+    last = (D(C().today) + timedelta(days=spec.get("end_margin_days", 14))).isoformat()
+    return {k: [a, min(str(b), last)] for k, (a, b) in spec["ranges"].items()}
 
 
 def build_hospital(spec):
@@ -164,7 +171,7 @@ def build_hospital(spec):
     for g in spec["bar_groups"]:
         extra = {k: v for k, v in g.items() if k not in ("group",)}
         bars += [dict(b, **extra) for b in groups[g["group"]]]
-    return dict(id=spec["id"], aria=spec["aria"], labelWidth=spec["labelWidth"], ranges=spec["ranges"], defaultRange=spec["defaultRange"],
+    return dict(id=spec["id"], aria=spec["aria"], labelWidth=spec["labelWidth"], ranges=ranges(spec), defaultRange=spec["defaultRange"],
                 lanes=spec["lanes"], bars=bars, markers=markers, guides=guides(spec.get("guide_kinds", [])), today=C().today, line=None, cls=spec["cls"])
 
 
@@ -184,7 +191,7 @@ def build_visits(spec):
             markers.append(dict(lane=lr["lane"], date=d, shape=shape, row=lr["row"], title=part, text=finding))
     for d, text in spec.get("notes", []):
         markers.append(dict(lane=spec["notes_lane"], date=d, shape="bang", title=spec["notes_title"], text=text))
-    return dict(id=spec["id"], aria=spec["aria"], labelWidth=spec["labelWidth"], ranges=spec["ranges"], defaultRange=spec["defaultRange"],
+    return dict(id=spec["id"], aria=spec["aria"], labelWidth=spec["labelWidth"], ranges=ranges(spec), defaultRange=spec["defaultRange"],
                 lanes=spec["lanes"], bars=spec["bars"], markers=markers, guides=spec.get("guides", []), today=C().today, line=None, cls=spec["cls"])
 
 

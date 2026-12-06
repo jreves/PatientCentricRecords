@@ -123,3 +123,34 @@ def test_chart_ranges_roll_with_the_build_date(example):
                                      "past": ["2019-01-01", "2020-06-30"]}
     assert timeline.ranges(dict(spec, end_margin_days=30))["year"] == ["2026-01-01", "2026-10-31"]
     assert example["charts"]["cancer"]["ranges"]["all"][1] == "2026-10-15"
+
+
+def test_emergency_marker_row_is_the_latest_value(example):
+    """The emergency summary's tumour-marker row comes from the marker series when the case asks for it, so it can't go
+    stale the way a retyped row did. Invented values (the example's series)."""
+    from reports import emergency
+    assert emergency.marker_row(example) == [], "off unless the case sets marker_row"
+    example["emergency"] = dict(example["emergency"], marker_row=True)
+    (d, v), (pd, pv) = example.marker[-1], example.marker[-2]
+    row = emergency.marker_row(example)
+    assert row[0][0] == "CA 27-29 (tumour marker)" and row[0][1].startswith(f"{v:g} U/mL (") and f"{pv:g} on " in row[0][1]
+    example.marker.append(("2027-01-20", 51.0))   # a new year: the value before it keeps its year
+    assert example.marker[-2] == ("2026-09-15", 47.0)
+    assert emergency.marker_row(example)[0] == ["CA 27-29 (tumour marker)", "51 U/mL (47 on 9/15/2026)", "1/20/2027"]
+
+
+def test_emergency_vitals_row_is_the_latest_measured_weight(example, tmp_path):
+    """The weight row comes from the newest vitals line (not a weight the patient reported), with the latest recorded
+    height, when the case asks for it. Invented notes."""
+    from reports import emergency
+    assert emergency.vitals_row(example) == [], "off unless the case sets vitals_row"
+    example["emergency"] = dict(example["emergency"], vitals_row=True)
+    assert emergency.vitals_row(example) == [["Weight", "144 lb", "9/28/2026"]], "the example's newest vitals line; no height"
+    n = tmp_path / "n"
+    n.mkdir()
+    (n / "2026-03-02_oncology-follow-up_aa11bb22cc.md").write_text("Vitals:\nHeight: 64 in; Weight: 131 lb\n", encoding="utf-8")
+    (n / "2026-03-20_telemedicine_dd33ee44ff.md").write_text("Her weight today is approximately 128 lb.\n", encoding="utf-8")
+    (n / "2026-04-09_outpatient-visit_ab12cd34ef.md").write_text("Weight: 129.5 lb, Pain Scale: 0\n", encoding="utf-8")
+    example.notes = n
+    assert emergency.vitals_row(example) == [["Weight / height", "129.5 lb / 64 in", "4/9/2026"]]
+

@@ -1,9 +1,11 @@
 """Emergency / travel medical summary (Letter portrait, 2 pages) for an unfamiliar ED or clinic, as a PDF and an editable Word
-file. Content comes from the case file (``emergency:``); the latest blood counts come from the lab tables. Identity, contacts,
+file. Content comes from the case file (``emergency:``); the latest blood counts come from the lab tables, and
+the tumour marker's latest value from the case's marker series (``marker_row: true``). Identity, contacts,
 insurance and code status are left blank for the family to fill in: they are not in the published data by design."""
 import html
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 
@@ -49,7 +51,48 @@ def lab_rows():
                                        ("HGB", "Hemoglobin", "g/dL", d), ("PLT", "Platelets", "×10³/µL", d)):
             if when in data.get(key, {}):
                 rows.append([label, f"{data[key][when]:g} {unit}", common.fmt(when)])
-    return rows + [list(r) for r in EM.get("extra_labs", [])]
+    return rows + marker_row(C) + vitals_row(C) + [list(r) for r in EM.get("extra_labs", [])]
+
+
+HEIGHT = re.compile(r"Height: (\d{2}(?:\.\d+)? ?in|\d{3}(?:\.\d+)? ?cm)\b")
+
+
+def vitals_row(case):
+    """With ``emergency.vitals_row: true``, the latest measured weight (a vitals line, as on the weight chart; not a
+    weight the patient reported) and the latest recorded height, from the published notes."""
+    if not case.get("emergency", {}).get("vitals_row"):
+        return []
+    from .vitals import WEIGHT
+    weight = height = None
+    for f in sorted(case.notes.glob("2*.md"), reverse=True):
+        text = f.read_text(encoding="utf-8")
+        if weight is None:
+            m = next((m for m in (rx.search(text) for rx in WEIGHT) if m and 80 <= float(m.group(1)) <= 250), None)
+            if m:
+                weight = (f.name[:10], float(m.group(1)))
+        if height is None:
+            m = HEIGHT.search(text)
+            height = m.group(1) if m else None
+        if weight and height:
+            break
+    if not weight:
+        return []
+    return [["Weight / height" if height else "Weight", f"{weight[1]:g} lb" + (f" / {height}" if height else ""), common.fmt(weight[0])]]
+
+
+def marker_row(case):
+    """With ``emergency.marker_row: true``, the tumour marker's latest value from the case's marker series (the one the
+    timelines and the source audit's cross-check use), with the value before it: always current, never retyped."""
+    m, vals = case.get("tumor_marker") or {}, case.marker
+    if not (case.get("emergency", {}).get("marker_row") and vals):
+        return []
+    (d, v), unit = vals[-1], m.get("unit", "")
+    if len(vals) > 1:   # the value before it; its year only when it differs
+        pd, pv = vals[-2]
+        before = f" ({pv:g} on {common.fmt(pd)[:-5] if pd[:4] == d[:4] else common.fmt(pd)})"
+    else:
+        before = ""
+    return [[f"{m['name']} (tumour marker)", f"{v:g} {unit}".strip() + before, common.fmt(d)]]
 
 
 def main():

@@ -155,6 +155,10 @@ oncologist, practice, dates, serious AEs]]`.
 - `diagnosis_html`, and `diagnosis_runs` (the same as Word runs, `[text, bold, half-point size or 0]`).
 - `risks: [[title, text]]`, with the first `highlight` of them in the warning color.
 - `extra_labs: [[test, value, date]]`, added after the latest blood counts found in the notes.
+- `marker_row: true` adds the tumour marker's latest value (with the one before it) from the case's marker series
+  after the blood counts, so it stays current with every build. Leave the marker out of `extra_labs` then.
+- `vitals_row: true` adds the latest measured weight (from a vitals line, not a weight the patient reported) with the
+  latest recorded height, from the published notes.
 - `past`, `meds_note`, `meds_note_docx`, `meds: [[medicine, dose, for, prescriber]]`, `team: [[role, clinician,
   practice]]`, `vaccines: [[vaccine, date]]`, `vaccines_title`, `hospitals_label`, `hospitals`, `foot`, `creator`.
 

@@ -205,6 +205,8 @@ Each regimen:
 - `show_cycles` (default 4, or `cycles_show` for the whole case): how many cycles the calendar, overlays, summary and
   side effects track, the latest ending with the one in progress. Cycle numbers still count from the first dose.
 - `day1: [dates]`: cycles that started early or late; later cycles follow each one.
+- `schedule_changes: [[from, {length, days}]]`: a new schedule from a date (e.g. days 1, 8, 15 every 28 days changed
+  to days 1 and 8 every 21). It starts a new cycle on that date; each cycle follows the schedule in force on its day 1.
 - `doses: [[from, dose level]]`.
 - `infusions: [{date, dose, note}]`, one per infusion or administration record (`note`, e.g. "family report", is shown beside the dose). **With this list, a scheduled dose that has
   no record is shown as not given.** Without it, doses are "not confirmed", never given.

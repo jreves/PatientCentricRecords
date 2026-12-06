@@ -29,9 +29,9 @@ def settings():
 def rows(reg, c):
     """[(day, iso date, weekday, dose label)] for every day of cycle c."""
     out = []
-    for day in range(1, reg.length + 1):
+    for day in range(1, c.length + 1):
         d = c.start + timedelta(days=day - 1)
-        out.append((day, d.isoformat(), WEEKDAYS[d.weekday()], f"day {day} dose" if day in reg.days else ""))
+        out.append((day, d.isoformat(), WEEKDAYS[d.weekday()], f"day {day} dose" if day in c.days else ""))
     return out
 
 

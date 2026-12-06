@@ -41,6 +41,9 @@
   window written as `[from, "@today+14"]` moves forward with every build. A range end later than today plus
   `end_margin_days` (default 14) is trimmed to it, so a full-year window stops near today. Before, a fixed end could
   leave the newest visits off the chart.
+- **Cycles: schedule changes:** a regimen can change schedule partway (`schedule_changes: [[from, {length, days}]]`,
+  e.g. days 1, 8 and 15 every 28 days to days 1 and 8 every 21). The change starts a cycle on its date, each cycle
+  keeps its own schedule, and the symptom log sheet marks that cycle's own dose days.
 - **Subfolders:** each source folder is read recursively (a portal download often unpacks into a subfolder).
 - **Leak check:** `pipeline verify` no longer mistakes the pipeline's own all-digit document ids for record numbers.
 - **Gathering records:** a guide to which portal records are worth downloading, and how detailed.
@@ -74,6 +77,7 @@
     the recent end of the chart are stacked below the data with leader lines.
   - Cycles report: a long dose note wraps before the next dose or the "today" line instead of running into it, and the
     "today" label stays on the page at the end of a cycle.
+  - Cycles report: a dose note no longer fails when today falls a day after the dose; it runs past today's line.
 
 ## 0.9.0 (continued, before the first push)
 

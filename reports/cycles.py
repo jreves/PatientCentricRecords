@@ -71,9 +71,11 @@ def grade(key, v):
 class Regimen:
     def __init__(self, r):
         self.r, self.drug = r, r["drug"]
-        s = r["schedule"]
-        self.length, self.days = int(s["length"]), [int(d) for d in s["days"]]
         self.start = D(r["start"])
+        # The schedule in force from each date: the first from `start`, then each `schedule_changes` entry from its date
+        # (a cycle follows the schedule in force on its day 1).
+        self.schedules = sorted([(self.start, r["schedule"])] +
+                                [(D(d), s) for d, s in r.get("schedule_changes", [])], key=lambda x: x[0])
         self.today = D(C.today)
         self.ongoing = not r.get("end") or r["end"] == C.today
         self.end = self.today if self.ongoing else D(r["end"])
@@ -83,10 +85,11 @@ class Regimen:
         self.not_given = {D(d): why for d, why in r.get("not_given", [])}
         self.dose_levels = sorted((D(d), lab) for d, lab in r.get("doses", []))
         # Cycles follow each other every `length` days; a listed day 1 (a cycle that started late or early) replaces the
-        # scheduled one it falls nearest, and later cycles follow it.
-        anchors = sorted(D(d) for d in r.get("day1", []) if D(d) > self.start)
-        starts, step = [self.start], timedelta(days=self.length)
+        # scheduled one it falls nearest, and later cycles follow it. A schedule change starts a new cycle on its date.
+        anchors = sorted({D(d) for d in r.get("day1", []) if D(d) > self.start} | {d for d, _ in self.schedules[1:]})
+        starts = [self.start]
         while True:
+            step = timedelta(days=self.schedule_on(starts[-1])[0])
             nxt = starts[-1] + step
             if anchors and anchors[0] < nxt + step / 2:
                 nxt = anchors.pop(0)
@@ -100,6 +103,15 @@ class Regimen:
         # from the first dose); a long regimen would otherwise make every page grow without bound
         n = int(r.get("show_cycles", C.get("cycles_show", SHOW_CYCLES)))
         self.shown = self.cycles[-n:] if n > 0 else list(self.cycles)
+        # The charts and calendar compare the shown cycles day by day: the longest cycle sets the width, and every dose
+        # day of any of them is marked.
+        self.length = max(c.length for c in self.shown)
+        self.days = sorted({d for c in self.shown for d in c.days})
+
+    def schedule_on(self, d):
+        """(cycle length, dose days) of the schedule in force on date d."""
+        s = [s for since, s in self.schedules if since <= d][-1]
+        return int(s["length"]), [int(x) for x in s["days"]]
 
     def dose_on(self, d):
         cur = None
@@ -137,7 +149,8 @@ class Regimen:
 class Cycle:
     def __init__(self, reg, n, start):
         self.reg, self.n, self.start = reg, n, start
-        self.last = start + timedelta(days=reg.length - 1)
+        self.length, self.days = reg.schedule_on(start)
+        self.last = start + timedelta(days=self.length - 1)
 
     def day(self, d):
         return (d - self.start).days + 1
@@ -148,7 +161,7 @@ class Cycle:
     def doses(self):
         """[(day, date, status, detail)] for each scheduled dose; status given | not given | not confirmed | expected."""
         out = []
-        for day in self.reg.days:
+        for day in self.days:
             d = self.date(day)
             if d > self.last or (d > self.reg.end and not self.reg.ongoing):
                 continue
@@ -220,7 +233,7 @@ def out_of_range(key, v):
     return v < lo or v > hi
 
 
-def panel(reg, c, cur, keys, data, W=600, H=128):
+def panel(reg, c, cur, keys, data, W=600, H=120):
     """One small chart: the detail cycle's values (solid) and the cycle in progress (dashed), on a day-of-cycle axis."""
     L, R, T, B = 46, 14, 26, 22
     x = axis(reg, W, L, R)
@@ -300,6 +313,7 @@ def panel(reg, c, cur, keys, data, W=600, H=128):
     return f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="{e(label)} through cycle {c.n}">{"".join(s)}</svg>'
 
 
+MIN_DETAIL_W = 120   # the narrowest room (viewBox units) a dose note is wrapped into before today's line
 CHAR_W = 3.8   # average width of a 9px character in viewBox units (measured ~3.6 on the printed page)
 
 
@@ -308,7 +322,7 @@ def detail_lines(text, width, most=2):
     lines = textwrap.wrap(text, max(8, int(width / CHAR_W)))
     if len(lines) > most:
         lines = lines[:most]
-        lines[-1] = textwrap.shorten(lines[-1] + " …", int(width / CHAR_W), placeholder="…").rstrip(" …") + "…"
+        lines[-1] = textwrap.shorten(lines[-1] + " …", max(8, int(width / CHAR_W)), placeholder="…").rstrip(" …") + "…"
     return lines
 
 
@@ -324,22 +338,27 @@ def dose_strip(reg, c, cur, effects, W=1230):
                  f'<line x1="{L}" x2="{W - R}" y1="{yy}" y2="{yy}" stroke="var(--grid)"/>')
         doses = list(cy.doses())
         t = (reg.today - cy.start).days + 1 if cy is cur else None
-        for i, (day, d, st, det) in enumerate(doses):
-            col = {"given": "var(--series-3)", "not given": "var(--series-2)", "not confirmed": "var(--text-secondary)",
-                   "expected": "var(--text-muted)"}[st]
-            # The detail stops before the next dose's mark (or today's line, or the edge): wrapped to two lines at most.
-            stops = [x(dd) - 15 for dd, *_ in doses[i + 1:]] + ([x(t) - 40] if t and t > day else []) + [W - R - 10]
-            lines = detail_lines(f'{st}{": " + det if det and st != "expected" else ""}', min(stops) - x(day) - 9)
-            s.append(f'<text x="{x(day):.1f}" y="{yy + 5}" text-anchor="middle" font-size="14" fill="{col}">{STATUS_MARK[st]}</text>'
-                     f'<text x="{x(day) + 9:.1f}" y="{yy + 4}" font-size="9.5" fill="var(--text-primary)">D{day} {e(common.fmt(d.isoformat()))}</text>'
-                     + "".join(f'<text x="{x(day) + 9:.1f}" y="{yy + 15 + 10 * k}" font-size="9" fill="var(--text-secondary)">{e(ln)}</text>'
-                               for k, ln in enumerate(lines)))
-        if t:
+        if t:   # drawn first: a dose note that runs past it sits on top
             label = f"today, day {t}"
             right = x(t) + 4 + CHAR_W * len(label) > W - R
             s.append(f'<line x1="{x(t):.1f}" x2="{x(t):.1f}" y1="{yy - 12}" y2="{yy + 20}" stroke="var(--series-2)" stroke-width="1.5"/>'
                      f'<text x="{x(t) + (-4 if right else 4):.1f}" y="{yy - 15}" text-anchor="{"end" if right else "start"}" font-size="9" '
                      f'fill="var(--series-2)">{label}</text>')
+        for i, (day, d, st, det) in enumerate(doses):
+            col = {"given": "var(--series-3)", "not given": "var(--series-2)", "not confirmed": "var(--text-secondary)",
+                   "expected": "var(--text-muted)"}[st]
+            # The detail stops before the next dose's mark (or today's line, or the edge): wrapped to two lines at most.
+            # Today's line right after the dose (a day or two) would leave no room: the text then runs past it.
+            stops = [x(dd) - 15 for dd, *_ in doses[i + 1:]] + [W - R - 10]
+            if t and t > day and x(t) - 40 - x(day) >= MIN_DETAIL_W:
+                stops.append(x(t) - 40)
+            lines = detail_lines(f'{st}{": " + det if det and st != "expected" else ""}', min(stops) - x(day) - 9)
+            s.append(f'<text x="{x(day):.1f}" y="{yy + 5}" text-anchor="middle" font-size="14" fill="{col}">{STATUS_MARK[st]}</text>'
+                     f'<text x="{x(day) + 9:.1f}" y="{yy + 4}" font-size="9.5" fill="var(--text-primary)" stroke="var(--surface-1)" '
+                     f'stroke-width="3" paint-order="stroke">D{day} {e(common.fmt(d.isoformat()))}</text>'
+                     + "".join(f'<text x="{x(day) + 9:.1f}" y="{yy + 15 + 10 * k}" font-size="9" fill="var(--text-secondary)" '
+                               f'stroke="var(--surface-1)" stroke-width="3" paint-order="stroke">{e(ln)}</text>'
+                               for k, ln in enumerate(lines)))
     row_y = {cy.n: yy for cy, yy in rows}
     for i, (d, txt, _) in enumerate(effects):
         cy = reg.cycle_of(D(d))
@@ -638,10 +657,16 @@ def build(r, data):
         c, cur = cur, None
     effects = sorted([(str(d), t, "") for d, t in r.get("side_effects", [])] +
                      [(str(d), t, "family report") for d, t in r.get("symptom_log", [])])
-    sched = f"days {', '.join(map(str, reg.days[:-1]))} and {reg.days[-1]}" if len(reg.days) > 1 else f"day {reg.days[0]}"
+    def sched(length, days):
+        dd = f"days {', '.join(map(str, days[:-1]))} and {days[-1]}" if len(days) > 1 else f"day {days[0]}"
+        return f"{dd} of a {length}-day cycle"
+    first = reg.schedule_on(reg.start)
+    plan = sched(*first)
+    for since, _ in reg.schedules[1:]:
+        plan += f"; from {common.fmt(since.isoformat())}, {sched(*reg.schedule_on(since))}"
     now = (f"now cycle {cur.n}, day {(reg.today - cur.start).days + 1} ({common.fmt(C.today)})" if cur
            else f"{len(reg.cycles)} cycles, ended {common.fmt(reg.end.isoformat())}")
-    sub = (f"{e(C.summary)} · prepared {C.built}. {e(reg.drug)} started {common.fmt(r['start'])}: {sched} of a {reg.length}-day cycle; "
+    sub = (f"{e(C.summary)} · prepared {C.built}. {e(reg.drug)} started {common.fmt(r['start'])}: {plan}; "
            f"{now}. Cycle numbers count from the first dose. Lab values are read from the notes' lab results (visit-note tables and visit summaries); "
            f"{e(C['tumor_marker']['name'])} from the case's marker history.")
     warn = ""

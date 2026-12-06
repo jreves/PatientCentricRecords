@@ -52,6 +52,20 @@ def test_a_cycle_can_start_early(cy):
     assert cut.cycles[3].start.isoformat() == "2026-08-12" and [d for d, *_ in cut.cycles[2].doses()] == [1, 8]
 
 
+def test_a_schedule_change_starts_a_new_cycle_on_its_date(cy):
+    """A regimen can change schedule partway (here from days 1, 8, 15 of 28 to days 1 and 8 of 21): the change starts a
+    cycle on its date, and each cycle keeps the schedule in force on its day 1. Invented dates; today is 2026-10-01."""
+    reg = regimen(cy, start="2026-06-03", schedule_changes=[["2026-08-19", {"length": 21, "days": [1, 8]}]])
+    assert [c.start.isoformat() for c in reg.cycles] == ["2026-06-03", "2026-07-01", "2026-07-29", "2026-08-19", "2026-09-09",
+                                                         "2026-09-30"]
+    assert reg.cycles[2].last.isoformat() == "2026-08-18" and [d for d, *_ in reg.cycles[2].doses()] == [1, 8, 15]
+    assert [(c.length, c.days) for c in reg.cycles[3:]] == [(21, [1, 8])] * 3
+    assert reg.length == 28 and reg.days == [1, 8, 15], "the shown cycles include a 28-day one: the charts span it"
+    from reports import symptom_log
+    assert [r[3] for r in symptom_log.rows(reg, reg.current())][:9] == ["day 1 dose"] + [""] * 6 + ["day 8 dose", ""]
+    assert len(symptom_log.rows(reg, reg.current())) == 21
+
+
 def test_dose_statuses(cy):
     unknown = regimen(cy)
     assert {s for c in unknown.cycles[:3] for _, _, s, _ in c.doses()} == {"not confirmed"}

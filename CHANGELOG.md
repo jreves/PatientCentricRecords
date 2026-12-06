@@ -48,6 +48,10 @@
   (with the one before it) from the case's marker series, and `emergency.vitals_row: true` the latest measured weight
   (a vitals line, not a weight the patient reported) with the latest recorded height. Both are read on every build, so
   "Latest values" needs no hand-typed rows that go stale.
+- **Patient introduction** (`introduction`): a one-page narrative for a doctor new to the patient's care (history,
+  current treatment and plan, surgery and hospital stays, other health issues), with the emergency summary's latest
+  values and care team and a short list of the detailed reports beside it. No name or date of birth by design. Each
+  piece of the text is a source-audit statement. The example case and the README gallery show it.
 - **Subfolders:** each source folder is read recursively (a portal download often unpacks into a subfolder).
 - **Leak check:** `pipeline verify` no longer mistakes the pipeline's own all-digit document ids for record numbers.
 - **Gathering records:** a guide to which portal records are worth downloading, and how detailed.

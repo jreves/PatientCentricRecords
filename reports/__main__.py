@@ -3,7 +3,7 @@
        python -m reports cycles --discover
 
 Builds every report from the case file. Reports: timelines (interactive pages, full timeline, chart pack, chart PDFs),
-treatments, pathology, blood_counts, cycles, emergency, overview, medications, vitals, questions."""
+treatments, pathology, blood_counts, cycles, emergency, overview, medications, vitals, questions, introduction."""
 import argparse
 import importlib
 import os
@@ -12,6 +12,7 @@ import sys
 REPORTS = {
     "timelines": "timeline", "treatments": "treatments_table", "pathology": "pathology", "blood_counts": "blood_counts",
     "cycles": "cycles",    "emergency": "emergency", "overview": "overview", "medications": "medications", "vitals": "vitals", "questions": "questions",
+    "introduction": "introduction",
 }
 
 

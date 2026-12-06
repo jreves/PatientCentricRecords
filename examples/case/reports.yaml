@@ -116,6 +116,51 @@ medications:
     - [Denosumab, Bone, 2021-03-15, "@today", true, monthly]
   current: [Ondansetron, Loperamide, Omeprazole]
 
+introduction:   # the one-page patient introduction for a new doctor; no name or date of birth by design
+  title: "Patient introduction (example)"
+  sub: "Metastatic breast cancer · for clinicians new to her care · prepared {built} from her records through {records_through}"
+  latest_values: true   # the emergency summary's latest values (blood counts, extra_labs, marker_row, vitals_row)
+  team: true            # the emergency summary's care team
+  sections:             # each piece of text is a statement for the source audit; a short lead-in before a colon is bold
+    - heading: Summary
+      text:
+        - "A 58-year-old woman with metastatic HR+/HER2− breast cancer, diagnosed in 2015 and metastatic to bone since 2021, and to the liver since 2023."
+        - "She is on her fourth line of treatment for metastatic disease, sacituzumab govitecan, with Dr. Owen Tremblay at Example Cancer Center."
+        - "The CT of 8/25/2026 showed stable disease after a partial response in the liver (1/2026)."
+    - heading: Cancer history
+      text:
+        - "2015: left lumpectomy and sentinel node biopsy (2.1 cm invasive ductal carcinoma, ER+/PR+/HER2−, 1 of 3 nodes positive), then doxorubicin, cyclophosphamide and paclitaxel, radiation, and tamoxifen followed by letrozole."
+        - "2021: bone recurrence in the spine (T10, confirmed by biopsy 2/24/2021) and the right ilium, treated with radiation to T10."
+        - "Treatment since: letrozole + palbociclib (2021–2023, stopped for new liver lesions); fulvestrant + alpelisib (2023–2024, grade 3 hyperglycemia; stopped for progression); capecitabine (2024–2025, hand-foot syndrome; stopped for liver progression)."
+    - heading: Current treatment and plan
+      text:
+        - "Sacituzumab govitecan since 10/2025, on days 1 and 8 of a 21-day cycle."
+        - "Grade 3 neutropenia in 11/2025; growth factor was added."
+        - "Denosumab monthly for the bone metastases; it was held for a dental extraction in 1/2024."
+    - heading: Surgery and hospital stays
+      paragraphs: true  # each piece its own paragraph
+      text:
+        - "Surgery: left lumpectomy and sentinel node biopsy (5/6/2015); CT-guided biopsy of T10 (2/24/2021); dental extraction (1/15/2024)."
+        - "Hospital stays: admitted 2/11–2/14/2025 for dehydration and diarrhea. Emergency visit for hyperglycemia on alpelisib (11/2/2023), treated and released."
+    - heading: Other health issues
+      paragraphs: true
+      text:
+        - "Diarrhea: can be severe on sacituzumab; controlled with loperamide."
+        - "Allergies: sulfa (rash)."
+  foot: "Fictional example; every name and value is invented."
+  reports:              # [title as printed on the report, one short line]
+    - [Emergency medical summary, "Risks, medicines, latest values, vaccines"]
+    - [Disease course overview, "Disease sites; how each treatment worked"]
+    - [Cancer treatments, "Every drug and radiation course"]
+    - [Treatment timeline, "Full history with charts"]
+    - [Pathology and treatment, "Receptor and genomic results over time"]
+    - [Sacituzumab cycles, "Each dose, hold and side effect"]
+    - [Blood counts, "Counts against chemotherapy doses"]
+    - ["Weight, function and pain", "Weight, performance and pain by visit"]
+    - [Medication timeline, "Medication lists, visit by visit"]
+    - [Open questions and discrepancies, "Where the records disagree or are silent"]
+    - [Source audit, "The record and quote behind every statement"]
+
 overview:
   sites:   # on a 300-wide body figure; the viewer's left is the patient's right
     - {n: 1, site: Left breast (primary), group: Breast and lymph nodes, x: 186, y: 170, first: 4/2015, how: mammogram 4/14/2015,

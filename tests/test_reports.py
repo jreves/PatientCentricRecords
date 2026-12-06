@@ -154,3 +154,22 @@ def test_emergency_vitals_row_is_the_latest_measured_weight(example, tmp_path):
     example.notes = n
     assert emergency.vitals_row(example) == [["Weight / height", "129.5 lb / 64 in", "4/9/2026"]]
 
+
+
+def test_introduction_page(example):
+    """The one-page introduction: the case's prose with bold lead-ins, the latest values and care team, and the list
+    of reports; no identity block. Invented values."""
+    from reports import introduction
+    page = introduction.html_doc(example, rows=[["White blood cells", "4.1 ×10³/µL", "9/14/2026"]])
+    assert "<b>2015:</b> left lumpectomy" in page and "<p><b>Allergies:</b> sulfa (rash).</p>" in page
+    assert "since 2023. She is on her fourth" in page, "pieces of a section run on as one paragraph"
+    assert "4.1 ×10³/µL" in page and "Dr. Owen Tremblay</b>, Example Cancer Center" in page
+    assert "<b>Disease course overview</b><span>Disease sites" in page
+    assert "prepared 10/1/2026 from her records through 10/1/2026" in page and "Date of birth" not in page
+    assert introduction.lead("The 3/2/2026 dose was held for low counts: ANC 0.9.").startswith("The 3/2/2026"), "a lead-in is short"
+
+
+def test_introduction_text_is_audited(example):
+    from reports import audit
+    keys = {c["key"] for c in audit.introduction_claims()}
+    assert "introduction/2015-left-lumpectomy-and-sentinel-node-biopsy-2" in keys and len(keys) == 13

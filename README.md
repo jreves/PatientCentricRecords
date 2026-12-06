@@ -9,6 +9,8 @@ repeating part of the story, none of them showing the whole course at a glance. 
 removes the patient's identifying information locally, puts everything in date order, and then lets a hosted AI
 assistant (Claude) help the family build reports from the de-identified notes:
 
+- a one-page patient introduction for a new doctor: history, current treatment and plan, surgery and hospital
+  stays, latest values, care team, and the list of detailed reports;
 - a full treatment timeline with charts (systemic therapy, radiation, surgery, hospital stays, imaging, tumor markers);
 - a one-page table of every cancer treatment: drug, prescriber, dates, side effects, why it stopped;
 - a two-page emergency and travel summary (PDF and an editable Word file);
@@ -36,6 +38,7 @@ with `python -m reports build --case examples/case --out examples/out`.
 | <a href="docs/images/pathology.png"><img src="docs/images/pathology.png" width="260" alt="Pathology and genetics"></a><br>**Pathology and genetics** | <a href="docs/images/blood-counts.png"><img src="docs/images/blood-counts.png" width="260" alt="Blood counts"></a><br>**Blood counts and doses** | <a href="docs/images/disease-overview.png"><img src="docs/images/disease-overview.png" width="260" alt="Disease overview"></a><br>**Disease overview** |
 | <a href="docs/images/medications.png"><img src="docs/images/medications.png" width="260" alt="Medication timeline"></a><br>**Medication timeline** | <a href="docs/images/open-questions.png"><img src="docs/images/open-questions.png" width="260" alt="Open questions"></a><br>**Open questions for the care team** | <a href="docs/images/source-audit.png"><img src="docs/images/source-audit.png" width="260" alt="Source audit"></a><br>**Source audit** |
 | <a href="docs/images/chemo-cycles.png"><img src="docs/images/chemo-cycles.png" width="260" alt="Chemotherapy cycles"></a><br>**Chemotherapy cycles** | <a href="docs/images/symptom-log.png"><img src="docs/images/symptom-log.png" width="260" alt="Symptom log sheet"></a><br>**Symptom log for the family** | <a href="docs/images/family-log.png"><img src="docs/images/family-log.png" width="260" alt="Family log in the cycle summary"></a><br>**Family log in the cycle summary** |
+| <a href="docs/images/patient-introduction.png"><img src="docs/images/patient-introduction.png" width="260" alt="Patient introduction"></a><br>**One-page introduction for a new doctor** | <a href="docs/images/weight-function-pain.png"><img src="docs/images/weight-function-pain.png" width="260" alt="Weight, function and pain"></a><br>**Weight, function and pain** | |
 
 ## How privacy works
 

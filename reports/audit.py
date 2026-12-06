@@ -286,6 +286,16 @@ def emergency_claims():
     return out
 
 
+def introduction_claims():
+    """Each piece of a section's text in the one-page introduction (the paragraph is the pieces joined)."""
+    out = []
+    for s in C.get("introduction", {}).get("sections", []):
+        for t in s.get("text", []):
+            slug = re.sub(r"[^a-z0-9]+", "-", norm(t))[:48].strip("-")
+            out.append(claim(f"introduction/{slug}", "Introduction", f"{s['heading']}: {t[:50]}", t))
+    return out
+
+
 def chart_claims():
     out = []
     for cid, s in C.get("charts", {}).items():
@@ -354,7 +364,7 @@ def narrative_claims():
 
 def all_claims():
     return (therapy_claims() + event_claims() + table_claims() + pathology_claims() + counts_claims() + cycle_claims() + overview_claims()
-            + question_claims() + emergency_claims() + chart_claims() + narrative_claims())
+            + question_claims() + emergency_claims() + introduction_claims() + chart_claims() + narrative_claims())
 
 
 # --- atoms: the details a source must contain ----------------------------------------------------------------------
@@ -803,7 +813,7 @@ def marker_html(mc):
 
 
 AREA_ORDER = ["Treatments", "Treatments table", "Doses", "Chemotherapy cycles", "Side effects", "Pathology", "Imaging", "Events", "Implants", "Disease sites",
-              "Treatment lines", "Medications", "Emergency summary", "Open questions", "Chart", "Narrative"]
+              "Treatment lines", "Medications", "Emergency summary", "Introduction", "Open questions", "Chart", "Narrative"]
 STATUS = {"broken": ("Citation problem", "#b42318"), "partial": ("Partly grounded", "#b54708"), "unsourced": ("No source yet", "#6b7280"),
           "family": ("Family report", "#3b5bdb"), "grounded": ("Grounded", "#067647")}
 ORDER = ["broken", "partial", "unsourced", "family", "grounded"]

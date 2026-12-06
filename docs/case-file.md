@@ -162,6 +162,17 @@ oncologist, practice, dates, serious AEs]]`.
 - `past`, `meds_note`, `meds_note_docx`, `meds: [[medicine, dose, for, prescriber]]`, `team: [[role, clinician,
   practice]]`, `vaccines: [[vaccine, date]]`, `vaccines_title`, `hospitals_label`, `hospitals`, `foot`, `creator`.
 
+**`introduction`**: the one-page patient introduction for a new doctor (`patient_introduction_<built>.pdf`). It has no
+identity block: name and date of birth stay out.
+- `title`, and `sub` with `{built}` and `{records_through}`.
+- `sections: [{heading, text: [pieces], paragraphs}]`. Each piece is a statement for the source audit (cite it under
+  `introduction/<slug>`). The pieces of a section run on as one paragraph, or each gets its own with `paragraphs:
+  true`. A short lead-in before a piece's first colon ("Eyes:", "4/2016:") is set in bold.
+- `latest_values: true` shows the emergency summary's latest values (blood counts, `extra_labs`, `marker_row`,
+  `vitals_row`); `team: true` shows its care team.
+- `foot`, `reports_title`, and `reports: [[title, one short line]]`: the detailed reports available, in the side
+  column (keep each line short; check the PDF is still one page).
+
 **`pathology`**:
 - `tests: [{id, date, kind: tissue|blood|other, title, lab, summary, res: {MARKER: [status, text]}}]`, where status
   is `pos`, `neg`, `disc` (the records disagree) or `vus`.

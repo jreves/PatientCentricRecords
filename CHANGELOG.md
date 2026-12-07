@@ -52,6 +52,8 @@
   current treatment and plan, surgery and hospital stays, other health issues), with the emergency summary's latest
   values and care team and a short list of the detailed reports beside it. No name or date of birth by design. Each
   piece of the text is a source-audit statement. The example case and the README gallery show it.
+- **Patient introduction, editable:** an editable Word copy (`.docx`) is written beside the PDF, with the same content
+  and layout (needs Node.js and `npm install` in `reports/`, like the emergency summary's Word file).
 - **Subfolders:** each source folder is read recursively (a portal download often unpacks into a subfolder).
 - **Leak check:** `pipeline verify` no longer mistakes the pipeline's own all-digit document ids for record numbers.
 - **Gathering records:** a guide to which portal records are worth downloading, and how detailed.

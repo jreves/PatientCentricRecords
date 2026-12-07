@@ -169,6 +169,26 @@ def test_introduction_page(example):
     assert introduction.lead("The 3/2/2026 dose was held for low counts: ANC 0.9.").startswith("The 3/2/2026"), "a lead-in is short"
 
 
+def test_introduction_word_version(example, tmp_path):
+    """The editable Word copy gets the same content as the PDF: lead-ins split out, the side column, the full
+    disclaimer. Builds the .docx too when Node and the docx package are installed. Invented values."""
+    import shutil, subprocess, json, zipfile
+    from reports import common, introduction
+    rows = [["White blood cells", "4.1 ×10³/µL", "9/14/2026"]]
+    data = introduction.docx_data(example, rows, tmp_path / "intro.docx")
+    pieces = [p for s in data["sections"] for p in s["pieces"]]
+    assert ["2015:", pieces[[p[0] for p in pieces].index("2015:")][1]] in pieces and ["Allergies:", "sulfa (rash)."] in pieces
+    assert data["labs"] == rows and data["team"] and data["reports"] and data["disclaimer"] == example.disclaimer_full
+    assert "prepared 10/1/2026" in data["sub"] and "Date of birth" not in json.dumps(data)
+    if not shutil.which("node") or not (common.HERE / "node_modules" / "docx").exists():
+        return
+    src = tmp_path / "intro.json"
+    src.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    subprocess.run(["node", str(common.HERE / "introduction_docx.js"), str(src)], check=True, cwd=common.HERE)
+    xml = zipfile.ZipFile(tmp_path / "intro.docx").read("word/document.xml").decode("utf-8")
+    assert "sulfa (rash)." in xml and "Disease course overview" in xml and "4.1 ×10³/µL" in xml
+
+
 def test_introduction_text_is_audited(example):
     from reports import audit
     keys = {c["key"] for c in audit.introduction_claims()}

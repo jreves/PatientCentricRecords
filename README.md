@@ -10,7 +10,7 @@ removes the patient's identifying information locally, puts everything in date o
 assistant (Claude) help the family build reports from the de-identified notes:
 
 - a one-page patient introduction for a new doctor: history, current treatment and plan, surgery and hospital
-  stays, latest values, care team, and the list of detailed reports;
+  stays, latest values, care team, and the list of detailed reports (PDF, and an editable Word copy);
 - a full treatment timeline with charts (systemic therapy, radiation, surgery, hospital stays, imaging, tumor markers);
 - a one-page table of every cancer treatment: drug, prescriber, dates, side effects, why it stopped;
 - a two-page emergency and travel summary (PDF and an editable Word file);

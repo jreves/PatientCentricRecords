@@ -64,8 +64,8 @@ Install one, or set `PCR_BROWSER` to the path of a Chromium-based browser.
 **A PDF couldn't be written ("permission denied")**
 The file is open in a viewer. Close it and rebuild.
 
-**"skipped emergency_summary .docx"**
-The editable Word file needs Node.js and `npm install` in the `reports/` folder. The PDF is built either way.
+**"skipped emergency_summary .docx"** (or **patient_introduction .docx**)
+The editable Word files need Node.js and `npm install` in the `reports/` folder. The PDF is built either way.
 
 **The source audit takes a long time**
 The first audit asks the local model about every statement, which is about ten seconds each. Later audits re-check

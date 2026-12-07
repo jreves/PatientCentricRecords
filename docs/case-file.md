@@ -162,8 +162,8 @@ oncologist, practice, dates, serious AEs]]`.
 - `past`, `meds_note`, `meds_note_docx`, `meds: [[medicine, dose, for, prescriber]]`, `team: [[role, clinician,
   practice]]`, `vaccines: [[vaccine, date]]`, `vaccines_title`, `hospitals_label`, `hospitals`, `foot`, `creator`.
 
-**`introduction`**: the one-page patient introduction for a new doctor (`patient_introduction_<built>.pdf`). It has no
-identity block: name and date of birth stay out.
+**`introduction`**: the one-page patient introduction for a new doctor (`patient_introduction_<built>.pdf`, plus an
+editable `.docx` with the same content). It has no identity block: name and date of birth stay out.
 - `title`, and `sub` with `{built}` and `{records_through}`.
 - `sections: [{heading, text: [pieces], paragraphs}]`. Each piece is a statement for the source audit (cite it under
   `introduction/<slug>`). The pieces of a section run on as one paragraph, or each gets its own with `paragraphs:

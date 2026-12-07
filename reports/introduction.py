@@ -2,9 +2,12 @@
 (``introduction:``), one paragraph per section; the side column adds the latest values and the care team from the
 emergency summary's sources, and the detailed reports available (one short line each). A short lead-in before a piece's
 first colon is set in bold; ``paragraphs: true`` gives each piece of a section its own paragraph. No identity block: name, date of birth and
-contacts are left out by design."""
+contacts are left out by design. An editable Word copy with the same content is written alongside (introduction_docx.js)."""
 import html
+import json
 import re
+import shutil
+import subprocess
 
 from . import common
 
@@ -71,10 +74,50 @@ def html_doc(case, rows=None):
             f'<body><div class="viz-root"><div class="wrap">{body}</div></div></body></html>')
 
 
+def split_lead(text):
+    """(lead-in, rest) for the Word version; the lead-in is "" when there is none."""
+    m = re.match(r"([^:.]{1,28}):\s", text)
+    return [m.group(1) + ":", text[m.end():]] if m else ["", text]
+
+
+def docx_data(case, rows, out):
+    """Everything the Word version needs, as plain JSON (introduction_docx.js lays it out)."""
+    I = case.get("introduction", {})
+    return {
+        "title": I.get("title", "Patient introduction"),
+        "sub": I.get("sub", "").format(built=common.fmt(case.built), records_through=case.records_through),
+        "sections": [{"heading": s["heading"], "paragraphs": bool(s.get("paragraphs")), "pieces": [split_lead(t) for t in s["text"]]}
+                     for s in I.get("sections", [])],
+        "foot": I.get("foot", ""),
+        "labs": rows,
+        "team": case.get("emergency", {}).get("team", []) if I.get("team") else [],
+        "reports_title": I.get("reports_title", "Detailed reports available"),
+        "reports": I.get("reports", []),
+        "disclaimer": case.disclaimer_full,
+        "creator": case.get("emergency", {}).get("creator", "Family"),
+        "out": str(out),
+    }
+
+
+def write_docx(case, rows):
+    """Editable Word version (introduction_docx.js with the docx package); same content as the PDF."""
+    out = common.out_dir() / f"patient_introduction_{case.built}.docx"
+    src = common.work_dir() / "introduction.json"
+    src.write_text(json.dumps(docx_data(case, rows, out), ensure_ascii=False), encoding="utf-8")
+    if not shutil.which("node") or not (common.HERE / "node_modules" / "docx").exists():
+        print("skipped patient_introduction .docx (needs Node.js and `npm install` in reports/)")
+        return None
+    subprocess.run(["node", str(common.HERE / "introduction_docx.js"), str(src)], check=True, cwd=common.HERE)
+    print("built:", out.name)
+    return out
+
+
 def main():
     C = common.case()
-    pdf = common.write_and_print("introduction", html_doc(C), f"patient_introduction_{C.built}.pdf")
+    rows = latest_rows(C)
+    pdf = common.write_and_print("introduction", html_doc(C, rows), f"patient_introduction_{C.built}.pdf")
     print("built:", pdf.name, pdf.stat().st_size, "bytes")
+    write_docx(C, rows)
     return pdf
 
 

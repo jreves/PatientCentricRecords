@@ -338,21 +338,25 @@ def dose_strip(reg, c, cur, effects, W=1230):
                  f'<line x1="{L}" x2="{W - R}" y1="{yy}" y2="{yy}" stroke="var(--grid)"/>')
         doses = list(cy.doses())
         t = (reg.today - cy.start).days + 1 if cy is cur else None
-        if t:   # drawn first: a dose note that runs past it sits on top
-            label = f"today, day {t}"
-            right = x(t) + 4 + CHAR_W * len(label) > W - R
-            s.append(f'<line x1="{x(t):.1f}" x2="{x(t):.1f}" y1="{yy - 12}" y2="{yy + 20}" stroke="var(--series-2)" stroke-width="1.5"/>'
-                     f'<text x="{x(t) + (-4 if right else 4):.1f}" y="{yy - 15}" text-anchor="{"end" if right else "start"}" font-size="9" '
-                     f'fill="var(--series-2)">{label}</text>')
+        # The detail stops before the next dose's mark (or today's line, or the edge): wrapped to two lines at most.
+        # Today's line right after the dose (a few days) would leave no room: the text then runs past it.
+        details = []
         for i, (day, d, st, det) in enumerate(doses):
-            col = {"given": "var(--series-3)", "not given": "var(--series-2)", "not confirmed": "var(--text-secondary)",
-                   "expected": "var(--text-muted)"}[st]
-            # The detail stops before the next dose's mark (or today's line, or the edge): wrapped to two lines at most.
-            # Today's line right after the dose (a day or two) would leave no room: the text then runs past it.
             stops = [x(dd) - 15 for dd, *_ in doses[i + 1:]] + [W - R - 10]
             if t and t > day and x(t) - 40 - x(day) >= MIN_DETAIL_W:
                 stops.append(x(t) - 40)
-            lines = detail_lines(f'{st}{": " + det if det and st != "expected" else ""}', min(stops) - x(day) - 9)
+            details.append(detail_lines(f'{st}{": " + det if det and st != "expected" else ""}', min(stops) - x(day) - 9))
+        if t:   # drawn first; where a dose note runs across it, the line stops above the note's text
+            label = f"today, day {t}"
+            right = x(t) + 4 + CHAR_W * len(label) > W - R
+            crossed = any(day < t and x(day) + 9 + CHAR_W * max(map(len, lines), default=0) > x(t) - 3
+                          for (day, *_), lines in zip(doses, details))
+            s.append(f'<line x1="{x(t):.1f}" x2="{x(t):.1f}" y1="{yy - 12}" y2="{yy + (3 if crossed else 20)}" stroke="var(--series-2)" stroke-width="1.5"/>'
+                     f'<text x="{x(t) + (-4 if right else 4):.1f}" y="{yy - 15}" text-anchor="{"end" if right else "start"}" font-size="9" '
+                     f'fill="var(--series-2)">{label}</text>')
+        for (day, d, st, det), lines in zip(doses, details):
+            col = {"given": "var(--series-3)", "not given": "var(--series-2)", "not confirmed": "var(--text-secondary)",
+                   "expected": "var(--text-muted)"}[st]
             s.append(f'<text x="{x(day):.1f}" y="{yy + 5}" text-anchor="middle" font-size="14" fill="{col}">{STATUS_MARK[st]}</text>'
                      f'<text x="{x(day) + 9:.1f}" y="{yy + 4}" font-size="9.5" fill="var(--text-primary)" stroke="var(--surface-1)" '
                      f'stroke-width="3" paint-order="stroke">D{day} {e(common.fmt(d.isoformat()))}</text>'

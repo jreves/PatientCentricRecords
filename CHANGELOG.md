@@ -44,6 +44,8 @@
 - **Cycles: schedule changes:** a regimen can change schedule partway (`schedule_changes: [[from, {length, days}]]`,
   e.g. days 1, 8 and 15 every 28 days to days 1 and 8 every 21). The change starts a cycle on its date, each cycle
   keeps its own schedule, and the symptom log sheet marks that cycle's own dose days.
+- **Cycles: today's line:** when today falls a few days after a dose, the dose note runs past today's line; the line
+  now stops above the note instead of being drawn through its text.
 - **Emergency summary, always-current values:** `emergency.marker_row: true` adds the tumour marker's latest value
   (with the one before it) from the case's marker series, and `emergency.vitals_row: true` the latest measured weight
   (a vitals line, not a weight the patient reported) with the latest recorded height. Both are read on every build, so

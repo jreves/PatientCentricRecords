@@ -66,6 +66,26 @@ def test_a_schedule_change_starts_a_new_cycle_on_its_date(cy):
     assert len(symptom_log.rows(reg, reg.current())) == 21
 
 
+def test_today_line_stops_above_a_dose_note_it_would_cross(cy):
+    """Today (day 11) three days after a day 8 dose: the dose note has no room to wrap before today's line and runs
+    past it, so the line stops above the note's text instead of being drawn through it. Invented doses; today 10/1."""
+    import re
+    long_note = [["2026-06-03", "640 mg/m² (1,090 mg), reduced to 80% after cycle 1"]]
+    given = [{"date": d} for d in ("2026-09-21", "2026-09-28")]
+    reg = regimen(cy, start="2026-06-03", schedule_changes=[["2026-09-21", {"length": 21, "days": [1, 8]}]],
+                  doses=long_note, infusions=given, infusion_records_from="2026-09-21")
+    cur = reg.current()
+    assert cur.start.isoformat() == "2026-09-21"
+    svg = cy.dose_strip(reg, reg.latest_complete(), cur, [])
+    line = re.search(r'<line [^>]*y1="(\d+)" y2="(\d+)" stroke="var\(--series-2\)"', svg)
+    assert line and int(line.group(2)) - int(line.group(1)) < 20, "the today line is cut short above the note"
+    later = regimen(cy, start="2026-06-03", schedule_changes=[["2026-09-17", {"length": 21, "days": [1, 8]}]],
+                    doses=long_note)   # today is day 15: the day 8 note wraps before the line, which stays full height
+    svg = cy.dose_strip(later, later.latest_complete(), later.current(), [])
+    line = re.search(r'<line [^>]*y1="(\d+)" y2="(\d+)" stroke="var\(--series-2\)"', svg)
+    assert line and int(line.group(2)) - int(line.group(1)) == 32
+
+
 def test_dose_statuses(cy):
     unknown = regimen(cy)
     assert {s for c in unknown.cycles[:3] for _, _, s, _ in c.doses()} == {"not confirmed"}

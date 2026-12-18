@@ -58,6 +58,17 @@ def test_example_timeline_page(example, tmp_path):
     assert "Sacituzumab govitecan" in page and "Patient identifiers removed" in page
 
 
+def test_treatments_table_is_chronological(example):
+    """2026-12-18: the Treatments table listed group by group, so early radiation came after the last chemotherapy.
+    Rows from every group are now ordered by start date."""
+    from reports import timeline
+    c = timeline.C()
+    starts = sorted(b["start"] for g in c["table_groups"] for b in c["therapy_groups"][g])
+    rows = timeline.table_rows("therapies")
+    assert [timeline.fmt(s) for s in starts] == [r[0].lstrip("~").split(" – ")[0].lstrip("~") for r in rows]
+    assert starts[0] < "2016" and rows[1][0].lstrip("~").startswith("12/7/2015")   # radiation, between the first two systemic lines
+
+
 def test_manual_differential_anc(tmp_path, monkeypatch):
     """2026-11-15: a manual differential labels neutrophils "ANC (M)", not "Neu # (ANC)"; both are read. A row
     such as "LY# (M)" is not."""

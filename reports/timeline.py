@@ -213,7 +213,7 @@ def table_rows(kind):
     if kind == "therapies":
         return [[f"{'~' if b.get('startApprox') else ''}{fmt(b['start'])} – {'~' if b.get('endApprox') else ''}{fmt(b['end'])}{' (ongoing)' if b.get('ongoing') else ''}",
                  b["label"], b["note"] + "".join(" " + h[2] + "." for h in b.get("holds", [])), strip(ca_span(b["start"], b["end"]))]
-                for g in c["table_groups"] for b in c["therapy_groups"][g]]
+                for b in sorted((b for g in c["table_groups"] for b in c["therapy_groups"][g]), key=lambda b: b["start"])]  # oldest first
     if kind == "adverse_events":
         return [[("~" if a else "") + fmt(d), t, strip(ca_point(d))] for d, a, t in c.get("adverse_events", [])]
     if kind == "events":

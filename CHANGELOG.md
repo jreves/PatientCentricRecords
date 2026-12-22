@@ -103,6 +103,8 @@
 - **Cycles: dose changes within a cycle:** the cycle summary shows a new dose level that starts partway through a cycle,
   with its day, not only the level at day 1.
 - **Source audit: whole doses with a decimal:** "640.0 mg", as C-CDA exports write it, now matches a claim's "640 mg".
+- **Blood counts chart:** the latest value of each panel is labelled in a right margin, clear of the lowest value's label,
+  and the dose rows are further apart.
 
 ## 0.9.0 (continued, before the first push)
 

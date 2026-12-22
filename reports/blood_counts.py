@@ -33,13 +33,13 @@ def window(data):
 
 def chart(data):
     window(data)
-    W, L, R = 1320, 150, 30
+    W, L, R = 1320, 150, 100   # the right margin holds each panel's latest value
     x = lambda s: L + (W - L - R) * ((D(s) if isinstance(s, str) else s) - X0).days / (X1 - X0).days
     s, y = [], 14
     # dose strip
     s.append(f'<text x="{L - 10}" y="{y + 12}" text-anchor="end" font-size="12" font-weight="600" fill="var(--text-primary)">Dose level</text>')
     for i, (name, cls, segs, holds) in enumerate(DOSES):
-        by = y + 4 + (i % 2) * 34
+        by = y + 4 + (i % 2) * 40
         for j, (a, b, lab) in enumerate(segs):
             op = 1 if j == 0 else 0.6 if j == 1 else 0.4
             s.append(f'<rect x="{x(a):.1f}" y="{by}" width="{max(3, x(b) - x(a)):.1f}" height="11" rx="3" fill="{COL[cls]}" opacity="{op}"/>')
@@ -50,7 +50,7 @@ def chart(data):
         anc, tx = ("end", x(segs[-1][1])) if x0 > W - R - 330 else ("start", x0)
         s.append(f'<text x="{tx:.1f}" y="{by - 3}" text-anchor="{anc}" font-size="11" font-weight="600" fill="var(--text-primary)">{e(name)}</text>'
                  f'<text x="{tx:.1f}" y="{by + 23}" text-anchor="{anc}" font-size="9.5" fill="var(--text-secondary)">{e(cap)}</text>')
-    y += 80
+    y += 86
     top_all = y
     for key, label, unit, lo, hi, grades in PANELS:
         pts = [(d, v) for d, v in sorted(data[key].items()) if X0 <= D(d) <= X1]   # only the chart's time window
@@ -72,14 +72,15 @@ def chart(data):
         for d, v in pts:
             low = v < lo
             s.append(f'<circle cx="{x(d):.1f}" cy="{yv(v):.1f}" r="{3.2 if low else 2.2}" fill="{"var(--series-2)" if low else "var(--text-primary)"}"/>')
-        # label each panel's lowest value and the latest one
-        placed = []
-        for d, v in dict.fromkeys([min(pts, key=lambda p: p[1]), pts[-1]]):
-            anc, dx = ("end", -6) if x(d) > W - R - 110 else ("start", 6)
-            ty = yv(v) + (12 if v < lo else -6)
-            if any(abs(x(d) - px) < 130 and abs(ty - py) < 12 for px, py in placed):   # lowest and latest close together
-                ty -= 14 if v >= lo else -14
-            placed.append((x(d), ty))
+        # Label the latest value to the right of its point, in the margin, and the lowest one below its own: on its left
+        # when the latest is close, so the two never meet.
+        last = pts[-1]
+        for d, v in dict.fromkeys([min(pts, key=lambda p: p[1]), last]):
+            if (d, v) == last:
+                anc, dx, ty = "start", 7, yv(v) + 3.5
+            else:
+                anc, dx = ("end", -6) if x(d) > x(last[0]) - 110 else ("start", 6)
+                ty = yv(v) + (12 if v < lo else -6)
             s.append(f'<text x="{x(d) + dx:.1f}" y="{ty:.1f}" text-anchor="{anc}" font-size="10" font-weight="600" '
                      f'fill="var(--text-primary)" stroke="var(--surface-1)" stroke-width="3" paint-order="stroke">{v:g} ({common.fmt(d)})</text>')
         s.append(f'<line x1="{L}" x2="{W - R}" y1="{y + h - 4}" y2="{y + h - 4}" stroke="var(--grid)"/>')

@@ -242,3 +242,23 @@ def test_introduction_text_is_audited(example):
     from reports import audit
     keys = {c["key"] for c in audit.introduction_claims()}
     assert "introduction/2015-left-lumpectomy-and-sentinel-node-biopsy-2" in keys and len(keys) == 13
+
+
+def test_blood_count_labels_do_not_overlap(example, monkeypatch):
+    """A lowest value drawn shortly before the latest one keeps its label clear of the latest value's."""
+    import re
+    from reports import blood_counts as bc
+    monkeypatch.setattr(bc, "BC", {"start": "2025-01-01", "end": "2026-03-20"})
+    days = ["2025-02-01", "2025-09-01", "2026-02-10", "2026-03-01"]
+    data = {"WBC": dict(zip(days, [6, 5, 2.0, 2.1])), "ANC": dict(zip(days, [3, 4, 0.7, 0.8])),
+            "HGB": dict(zip(days, [13, 12, 9.8, 11.2])), "PLT": dict(zip(days, [250, 90, 200, 140]))}
+    svg = bc.chart(data)
+    labels = re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="(\w+)" font-size="10" font-weight="600"[^>]*>([^<]+)<', svg)
+    assert len(labels) == 8
+    boxes = []
+    for x, y, anchor, text in labels:
+        x, y, w = float(x), float(y), 6 * len(text)
+        boxes.append((x - w if anchor == "end" else x, y - 8, x if anchor == "end" else x + w, y + 2))
+    assert all(b[2] <= 1320 for b in boxes)
+    for i, a in enumerate(boxes):
+        assert not any(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3] for b in boxes[:i])

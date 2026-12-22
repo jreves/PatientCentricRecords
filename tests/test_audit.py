@@ -85,6 +85,14 @@ def test_units_written_with_a_space(audit):
     assert audit.audit_claim(c, {"src": [{"doc": "n1"}]}, docs, None)["status"] == "grounded"
 
 
+def test_a_whole_dose_written_with_a_decimal(audit):
+    docs = {"n1": note(audit, "n1", "03/02/2026 | testdrug Injection | intravenously | 640.0 mg")}
+    ok = audit.audit_claim(audit.claim("t/1", "Treatments", "Testdrug", "Testdrug 640 mg"), {"src": [{"doc": "n1"}]}, docs, None)
+    assert ok["status"] == "grounded"
+    part = audit.audit_claim(audit.claim("t/1", "Treatments", "Testdrug", "Testdrug 650 mg"), {"src": [{"doc": "n1"}]}, docs, None)
+    assert part["missing"] == ["650 mg"]
+
+
 def test_angle_brackets_in_notes_are_kept(audit):
     """Regression (2026-10-21): note text was HTML-stripped, deleting everything between a lab range's "<" and a later ">"."""
     text = "Glucose 98 (Normal is <=99)\nIMPLANT: tibial tray, size 5, uncemented\nCreatinine >0.5"

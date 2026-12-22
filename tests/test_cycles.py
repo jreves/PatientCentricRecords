@@ -218,3 +218,12 @@ def test_example_summary_names_high_bilirubin_only(cy, tmp_path, monkeypatch):
     page = (tmp_path / ".work" / "cycles_sacituzumab_govitecan.html").read_text(encoding="utf-8")
     assert "bilirubin peak 1.5 d8" in page and "creatinine peak" not in page
     assert "Red-cell size (MCV)" in page and "Albumin (nutrition)" in page
+
+
+def test_summary_names_a_dose_changed_partway_through_a_cycle(cy):
+    """The cycle summary gives the level at day 1 and any new level a later given dose of the cycle had."""
+    reg = regimen(cy, start="2026-08-03", schedule={"length": 21, "days": [1, 8]}, day1=[], not_given=[],
+                  doses=[["2026-08-03", "640 mg"], ["2026-08-31", "512 mg"]],
+                  infusions=[{"date": d} for d in ("2026-08-03", "2026-08-10", "2026-08-24", "2026-08-31")])
+    page = cy.summary_table(reg, cy.lab_data(), [])
+    assert page.count("640 mg; from day 8: 512 mg") == 1   # cycle 2 only

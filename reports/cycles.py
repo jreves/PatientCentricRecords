@@ -503,7 +503,11 @@ def summary_table(reg, data, effects):
         ca = in_cycle(reg, c, data["CA"])
         ca_txt = " → ".join(f"{v:g}" for _, v, _ in ca) if ca else "–"
         se = "; ".join(f"[{i + 1}]" for i, (d, _, _) in enumerate(effects) if reg.cycle_of(D(d)) is c)
-        dose = reg.dose_on(c.start) or ""
+        dose = level = reg.dose_on(c.start) or ""
+        for day, d, st, _ in c.doses():   # a dose changed partway through the cycle
+            if st == "given" and (reg.dose_on(d) or "") != level:
+                level = reg.dose_on(d)
+                dose += f"; from day {day}: {level}"
         rows.append(f'<tr><td class="n"><b>Cycle {c.n}</b><br>{e(common.fmt(c.start.isoformat()))} – {e(common.fmt(c.last.isoformat()))}</td>'
                     f'<td>{e(c.status())}</td><td>{e(doses)}<br><span class="m">{given} of {len(ds)} recorded as given</span></td>'
                     f'<td>{e(dose)}</td><td>{" · ".join(lows) or "–"}</td><td>{e(ca_txt)}</td><td>{se or "–"}</td></tr>')

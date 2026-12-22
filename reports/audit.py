@@ -388,6 +388,8 @@ def atoms(c):
     t = norm(c["text"])
     for num, unit in QTY.findall(strip_html(c["text"])):
         qs = [norm(f"{num}{unit}")]
+        if "." not in num:   # C-CDA exports write whole doses with a decimal: "640.0 mg"
+            qs.append(norm(f"{num}.0{unit}"))
         if unit.lower() == "gy":   # radiation doses are often written in cGy (20 Gy = 2000 cGy)
             qs.append(f"{float(num) * 100:g}cgy")
         add("amount", f"{num} {unit}", lambda doc, qs=qs: any(q in doc["norm"] for q in qs))

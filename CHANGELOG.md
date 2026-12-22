@@ -100,6 +100,9 @@
   search on scanned pages, and the leak check, no longer look for name parts that are listed medical terms.
 - **`pipeline audit --entity ID`** describes one redacted entity word by word as flags, never the words.
 - **`pipeline doctor`** summarizes zip files in the source folders: counts, sizes and standard formats, never names.
+- **Cycles: dose changes within a cycle:** the cycle summary shows a new dose level that starts partway through a cycle,
+  with its day, not only the level at day 1.
+- **Source audit: whole doses with a decimal:** "640.0 mg", as C-CDA exports write it, now matches a claim's "640 mg".
 
 ## 0.9.0 (continued, before the first push)
 

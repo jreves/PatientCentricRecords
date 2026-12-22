@@ -40,6 +40,44 @@ def test_lab_values_from_ccda_result_rows(example, tmp_path, monkeypatch):
     assert used == 1 and d == {"WBC": {"2026-03-02": 3.9}, "ANC": {"2026-03-02": 1.2}, "ALT": {"2026-03-02": 61.0}}
 
 
+# an invented whole-record CCD export as the pipeline renders it: a results table and an administration table
+CCD_EXPORT = (
+    "## Page 13\n\nDiagnostic Results\nDate | Type | Test | Units | Lower Limit | Upper Limit | Result | Flag | Comments\n"
+    "02/03/2025 | CBC w/auto diff with reflex | WBC | x10^3/uL | 4.8 | 10.8 | 2.4 | Low | | FINAL\n"
+    "02/03/2025 | CBC w/auto diff with reflex | Neu # (ANC) | 10^3/\ufffdl | 1.5 | 6.5 | 0.9 | Low | | FINAL\n"
+    "02/03/2025 | Urinalysis | WBC | /HPF | 0 | 5 | 12 | High | | FINAL\n"
+    "02/03/2025 | CA 15-3 panel | CA 15-3 | U/mL | | | 41 | High | Assay note | FINAL\n"
+    "02/03/2025 | CBC w/auto diff with reflex | WBC morph | | | | Normal | | | FINAL\n\n"
+    "## Page 15\n\nMedications Administered\nDate | Name | Route | Dose | Frequency | Instructions\n"
+    "02/03/2025 | ondansetron | intravenously | 8.0 mg | once | before chemo\n"
+    "02/03/2025 | eribulin 1 MG Injection | intravenously | 1.9 mg | once | over 5 min\n"
+    "02/10/2025 | eribulin 1 MG Injection | intravenously | 1.9 mg | once | over 5 min\n\n"
+    "## Page 16\n\nMedications\nDate | Name | Route | Dose | Frequency | Instructions | Start Date\n"
+    "02/17/2025 | eribulin 1 MG Injection | intravenously | 1.9 mg | once | order only | 02/17/2025\n")
+
+
+def test_lab_values_from_a_ccd_results_table(example, tmp_path, monkeypatch):
+    """2026-12-21: a whole-record CCD export lists results as "date | panel | test | unit | low | high | result"; read
+    like the other one-value-per-row layouts, the unit still checked. Invented values."""
+    from reports import labs
+    (tmp_path / "n").mkdir()
+    (tmp_path / "n" / "2025-02-20_encounter-summary_ab12cd34ef.md").write_text(CCD_EXPORT, encoding="utf-8")
+    monkeypatch.setattr(labs, "notes", lambda: tmp_path / "n")
+    d, used = labs.parse({"WBC": r"WBC\b", "ANC": r"Neu # \(ANC\)", "CA": [r"CA 15-3", r"U/mL"]})
+    assert used == 1 and d == {"WBC": {"2025-02-03": 2.4}, "ANC": {"2025-02-03": 0.9}, "CA": {"2025-02-03": 41.0}}
+    assert labs.results(r"CA 15-3", "U/mL") == {"2025-02-03": [(41.0, "CA 15-3 panel", ["ab12cd34ef"])]}
+
+
+def test_administered_rows_only_from_the_administration_table(example):
+    """2026-12-21: a CCD's Medications Administered table is a record of doses given; its Medications table (orders)
+    is not. Each row's first four cells are its quote."""
+    from reports import cycles
+    rows = cycles.administered_rows(CCD_EXPORT)
+    assert [(d, n.split()[0], dose) for d, n, dose, _ in rows] == [
+        ("2025-02-03", "ondansetron", "8.0 mg"), ("2025-02-03", "eribulin", "1.9 mg"), ("2025-02-10", "eribulin", "1.9 mg")]
+    assert rows[2][3] == "02/10/2025 | eribulin 1 MG Injection | intravenously | 1.9 mg" and rows[2][3] in CCD_EXPORT
+
+
 def test_yaml_dates_and_today_resolved(example):
     assert example["tumor_marker"]["values"][0][0] == "2021-03-10"
     current = example["therapy_groups"]["systemic"][-1]

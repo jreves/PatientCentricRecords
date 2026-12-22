@@ -38,3 +38,21 @@ def test_local_llm_urls_accepted(url):
 def test_remote_llm_urls_refused(url):
     with pytest.raises(LLMError):
         require_local(url)
+
+
+def test_zip_summary_counts_types_and_formats_without_names(tmp_path):
+    """2026-12-21: doctor describes a downloaded zip by counts and standard format names only; member names, which can
+    carry the patient's name or record numbers, are never printed. Invented member names and content."""
+    import zipfile
+    from pipeline.doctor import zip_summary
+    p = tmp_path / "export.zip"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("Jane_Q_Example_MRN12345.xml", '<?xml version="1.0"?><ClinicalDocument xmlns="urn:hl7-org:v3">'
+                   '<templateId root="2.16.840.1.113883.10.20.22.1.1"/><templateId root="2.16.840.1.113883.10.20.22.1.2"/>')
+        z.writestr("Jane_Q_Example_MRN12345.pdf", "%PDF-1.4")
+        z.writestr("fhir/patient.json", '{"resourceType": "Patient", "name": [{"family": "Example"}]}')
+    s = zip_summary(p)
+    assert "3 file(s)" in s and "1 .xml" in s and "1 .pdf" in s and "C-CDA CCD" in s and "FHIR Patient" in s
+    assert "Jane" not in s and "MRN" not in s and "Example" not in s
+    (tmp_path / "bad.zip").write_bytes(b"not a zip")
+    assert zip_summary(tmp_path / "bad.zip") == "cannot be opened (BadZipFile)"

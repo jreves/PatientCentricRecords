@@ -92,6 +92,14 @@
   - Cycles report: a long dose note wraps before the next dose or the "today" line instead of running into it, and the
     "today" label stays on the page at the end of a cycle.
   - Cycles report: a dose note no longer fails when today falls a day after the dose; it runs past today's line.
+- **Whole-record C-CDA exports:** the lab results table and the Medications Administered table of a full patient export
+  are read. Lab values join the blood counts and the tumour-marker check; `cycles --discover` takes dose dates from the
+  record of medications given, not from orders.
+- **Test names joined to the patient's name:** when a detected name holds known medical terms beside the patient's own
+  name ("<test name> <patient name>"), only the terms at its edges are released; everything else stays redacted. Near-match
+  search on scanned pages, and the leak check, no longer look for name parts that are listed medical terms.
+- **`pipeline audit --entity ID`** describes one redacted entity word by word as flags, never the words.
+- **`pipeline doctor`** summarizes zip files in the source folders: counts, sizes and standard formats, never names.
 
 ## 0.9.0 (continued, before the first push)
 

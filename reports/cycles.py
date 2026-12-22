@@ -776,6 +776,27 @@ def _iso(mdy):
     return date(y, m, d).isoformat()
 
 
+ADMIN_HEADER = re.compile(r"^Date \| Name \| Route \| Dose\b", re.M)
+
+
+def administered_rows(text):
+    """Rows of a whole-record CCD's "Medications Administered" table: [(iso date, name, dose, quote)]. Only that table:
+    the CCD's "Medications" table lists orders, not doses given. The quote is the row's first four cells, verbatim."""
+    out = []
+    for m in ADMIN_HEADER.finditer(text):
+        if "Medications Administered" not in text[max(0, m.start() - 200):m.start()]:
+            continue
+        for line in text[m.end():].splitlines()[1:]:
+            if line.startswith("## ") or (line and not re.match(r"\d{2}/\d{2}/\d{4} \| ", line)):
+                break
+            if not line:
+                continue
+            cells = line.split(" | ")
+            if len(cells) >= 4:
+                out.append((_iso(cells[0]), cells[1], cells[3], " | ".join(cells[:4])))
+    return out
+
+
 def discover(log=print):
     """Propose regimens from the notes: drug, schedule, first day 1, the notes that say so, intervals the notes state
     elsewhere (to catch a mismatch), when it ended, lab draws that fall on the scheduled days, and infusion-record notes.
@@ -861,6 +882,13 @@ def discover(log=print):
             entry["labs_on_schedule"] = f"{len(on)} of {len(near)} lab draws in this regimen fall on (or a day from) a scheduled dose day"
         inf = sorted(({"date": nd, "doc": doc} for doc, (nd, t, is_inf) in texts.items()
                       if is_inf and start <= nd <= until.isoformat() and key.lower() in t.lower()), key=lambda x: x["date"])
+        have = {x["date"] for x in inf}
+        for doc, (_, t, _) in texts.items():   # a whole-record export's administration table: one row per dose given
+            for d, name, dose, quote in administered_rows(t):
+                if key.lower() in name.lower() and start <= d <= until.isoformat() and d not in have:
+                    inf.append({"date": d, "doc": doc, "dose": dose, "quote": quote})
+                    have.add(d)
+        inf.sort(key=lambda x: x["date"])
         if inf:   # ready to copy: each infusion note's date, and where the records start
             entry["infusions"] = inf
             if inf[0]["date"] > start:

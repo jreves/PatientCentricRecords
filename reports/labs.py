@@ -2,7 +2,8 @@
 - lab tables in visit notes ("LabResults <dates>" then one row per test). A row is used only when it has exactly one value
   per date (chemistry rows sometimes skip cells, which would misalign them);
 - result rows of C-CDA documents as the pipeline renders them ("<panel> | <test unit (range)> | <value> | <YYYY-MM-DD>"),
-  one value and its date per row.
+  one value and its date per row, or a whole-record CCD's results table
+  ("MM/DD/YYYY | <panel> | <test> | <unit> | <low> | <high> | <value> | ...").
 Where two notes report the same test and date, the later note wins.
 
 The table format and row labels (``labs:`` in the case file) follow the oncology EHR the notes came from; adjust them there
@@ -18,9 +19,22 @@ VAL = re.compile(r"(\d+(?:\.\d+)?)(?:\s*\((?:L|H)\))?")
 CCDA_ROW = re.compile(r"^[^|\n]*\| (?P<comp>[^|\n]+?) \| [<>]?(?P<val>\d+(?:\.\d+)?)\s*(?:\(?[LH]\)?)? \| (?P<date>\d{4}-\d{2}-\d{2})\b", re.M)
 
 
+# a CCD "Diagnostic Results" table row (a whole-record export): date | panel | test | unit | low | high | result | ...
+CCD_TABLE_ROW = re.compile(r"^(?P<mo>\d{2})/(?P<d>\d{2})/(?P<y>\d{4}) \|(?P<panel>[^|\n]*)\|(?P<test>[^|\n]*)\|(?P<unit>[^|\n]*)\|"
+                           r"[^|\n]*\|[^|\n]*\|\s*[<>]?(?P<val>\d+(?:\.\d+)?)\s*\|", re.M)
+
+
+def result_rows(text):
+    """One-value-per-row results in a note, whichever layout: [(component with unit, value, iso date, panel)]."""
+    out = [(m.group("comp"), m.group("val"), m.group("date"), m.group(0).split("|")[0].strip()) for m in CCDA_ROW.finditer(text)]
+    out += [(f"{m.group('test').strip()} {m.group('unit').strip()}", m.group("val"), f"{m.group('y')}-{m.group('mo')}-{m.group('d')}",
+             m.group("panel").strip()) for m in CCD_TABLE_ROW.finditer(text)]
+    return out
+
+
 def ccda_unit(unit):
     """A table unit pattern as C-CDA rows write it: no "x " before 10^3, and microlitres as uL, µL or a garbled "?l"."""
-    return unit.replace("x ", "(?:x )?").replace("uL", r"(?:uL|µL|μL|\?+l)")
+    return unit.replace("x ", "(?:x )?").replace("uL", r"(?:uL|µL|μL|\?+l|\ufffd+l)")
 
 
 def notes():
@@ -41,9 +55,9 @@ def results(pattern, unit):
     for f in sorted(notes().glob("*.md")):
         doc = f.stem.rsplit("_", 1)[-1]
         text = f.read_text(encoding="utf-8")
-        for m in CCDA_ROW.finditer(text):
-            if re.match(pattern + r"[^\d|]*?" + ccda_unit(unit), m.group("comp")):
-                found.setdefault(m.group("date"), []).append((float(m.group("val")), m.group(0).split("|")[0].strip(), doc))
+        for comp, val, date, panel in result_rows(text):
+            if re.match(pattern + r"[^\d|]*?" + ccda_unit(unit), comp):
+                found.setdefault(date, []).append((float(val), panel, doc))
         lines = text.splitlines()
         for i, line in enumerate(lines):
             if not line.startswith("LabResults"):
@@ -83,10 +97,10 @@ def parse(tests=None):
     for f in sorted(notes().glob("*.md")):
         text = f.read_text(encoding="utf-8")
         hit = False
-        for m in CCDA_ROW.finditer(text):   # the component: the test's row label, then its unit (written without "x ")
+        for comp, val, date, _ in result_rows(text):   # the component: the test's row label, then its unit (written without "x ")
             for key, (pat, unit) in tests.items():
-                if re.match(pat + r"[^\d|]*?" + ccda_unit(unit), m.group("comp")):
-                    out[key][m.group("date")] = float(m.group("val"))
+                if re.match(pat + r"[^\d|]*?" + ccda_unit(unit), comp):
+                    out[key][date] = float(val)
                     hit = True
         if header not in text:
             used += hit

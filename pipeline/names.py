@@ -356,6 +356,9 @@ def load_medical_terms(path=MEDICAL_TERMS, local=LOCAL_TERMS):
     return out
 
 
+PEEL_STATS = Counter()   # count-only, for the run log
+
+
 class Allowlist:
     """Surfaces that are never names: config allowlist + config/medical_terms.txt."""
 
@@ -365,6 +368,7 @@ class Allowlist:
         self.bare = {norm(t) for t in a.get("no_bare_match", [])}
         self.term_words = {w for t in self.terms if " " in t for w in t.split()
                            if re.search(r"[a-z]{3}", w) and w not in DOSE_WORDS}
+        self.peel_words = {w for t in self.terms for w in t.split()}   # any word of a term, "XR" included
 
     def blocks(self, surface):
         n = norm(surface)
@@ -380,3 +384,34 @@ class Allowlist:
 
     def bare_blocked(self, word):
         return norm(word) in self.bare or norm(word) in self.terms
+
+    def peel_terms(self, text, s, e, patient_words):
+        """A name span with medical-term words at its edges beside the patient's name ("XR FEMUR Pt Jane Doe" read as
+        one person) is narrowed past those words, so the test name stays readable and is never learned as a name part.
+        Only when what is left contains one of the patient's own names (from identifiers.toml); everything left stays
+        redacted. A term beside any other name could be that person's surname with a drug's spelling, so it stays."""
+        if not patient_words:
+            return s, e
+        words = [(m.start() + s, m.end() + s) for m in re.finditer(r"[A-Za-z0-9][A-Za-z0-9'.\-]*", text[s:e])]
+        is_term = lambda a, b: (n := norm(text[a:b])) in self.terms or n in self.peel_words
+        i, j = 0, len(words)
+        while i < j:   # longest multi-word term at the left edge, else one term word
+            k = next((k for k in range(j, i, -1) if is_term(words[i][0], words[k - 1][1])), None)
+            if k is None:
+                break
+            i = k
+        while j > i:
+            k = next((k for k in range(i, j) if is_term(words[k][0], words[j - 1][1])), None)
+            if k is None:
+                break
+            j = k
+        if (i, j) == (0, len(words)) or i >= j:
+            return s, e
+        rest = [norm(text[a:b]) for a, b in words[i:j]]
+        # The rest holds the patient's name: only the edge term words are released; any other word left between
+        # them and her name (a label, an unlisted name form) stays inside the redacted span.
+        if any(w in patient_words for w in rest):
+            PEEL_STATS["narrowed"] += 1
+            return words[i][0], words[j - 1][1]
+        PEEL_STATS["term beside another name, kept whole"] += 1
+        return s, e

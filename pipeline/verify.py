@@ -31,7 +31,7 @@ def verify_texts(texts, identifiers, registry_path, allow, policy=None, ocr_ids=
     denylist = rules.Denylist(identifiers)
     kept = rules.kept_categories(policy or {})
     from . import fuzzy
-    fz_names, fz_digits = fuzzy.name_targets(registry, kept), fuzzy.digit_targets(identifiers)
+    fz_names, fz_digits = fuzzy.name_targets(registry, kept, allow), fuzzy.digit_targets(identifiers)
     # Looser for the WARN pass: one more edit allowed for parts of 6+ letters.
     fz_loose = [(t, tok, c) for t, tok, c in fz_names if len(t) >= 6]
     known = [(rx, cap) for rx, _, cat, cap in registry.patterns(allow) if cat not in kept]

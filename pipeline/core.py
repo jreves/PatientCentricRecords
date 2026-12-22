@@ -18,7 +18,7 @@ from .extract import load_documents
 from . import fuzzy
 from .llm import OllamaNER
 from .ocr import OCR
-from .names import Allowlist, Registry, trim_name_span
+from .names import PEEL_STATS, Allowlist, Registry, norm, trim_name_span
 from .rules import NAME_CATS, Span
 from .dedup import find_duplicates, find_quotes
 from .sections import split_encounter
@@ -73,8 +73,9 @@ class PhaseClock:
         self.t = now
 
 
-def locate_llm(text, entities, allow):
-    """Map LLM surfaces back to character spans. Surfaces not found verbatim are dropped."""
+def locate_llm(text, entities, allow, patient_words=frozenset()):
+    """Map LLM surfaces back to character spans. Surfaces not found verbatim are dropped. A name surface that is
+    medical terms beside the patient's name is narrowed to the name (Allowlist.peel_terms)."""
     spans, unlocated = [], 0
     for surface, cat in entities:
         surface = surface.strip()
@@ -95,6 +96,7 @@ def locate_llm(text, entities, allow):
             s, e = m.start(), m.end()
             if cat in NAME_CATS:
                 s, e = trim_name_span(text, s, e)
+                s, e = allow.peel_terms(text, s, e, patient_words)
             if e > s:
                 spans.append(Span(s, e, cat, "llm"))
     return spans, unlocated
@@ -306,6 +308,9 @@ def run(cfg, paths, use_llm=True, accept_warnings=False, limit=None, log=print):
 
     # Phase 1: detect on every page and collect name mentions.
     detected, mentions, failed_docs, unlocated, kept_values = {}, [], set(), 0, set()
+    pinfo = identifiers.get("patient", {})
+    patient_words = frozenset(norm(w) for n in pinfo.get("names", []) for w in n.replace(",", " ").split() if len(w) > 1) \
+        | frozenset(norm(n) for n in pinfo.get("nicknames", []))
     for i, doc in enumerate(docs, 1):
         for p, text in enumerate(doc.pages):
             spans = rules.detect(text, denylist)
@@ -316,7 +321,7 @@ def run(cfg, paths, use_llm=True, accept_warnings=False, limit=None, log=print):
                 if ents is None:
                     failed_docs.add(doc.doc_id)
                     ents = []
-                llm_spans, missing = locate_llm(text, ents, allow)
+                llm_spans, missing = locate_llm(text, ents, allow, patient_words)
                 spans += llm_spans
                 unlocated += missing
             kept = rules.kept_ranges(text)   # model-level device identifiers and catalog numbers stay readable
@@ -329,6 +334,8 @@ def run(cfg, paths, use_llm=True, accept_warnings=False, limit=None, log=print):
         extra = f", LLM calls {ner.calls} / cached {ner.cache_hits}" if ner else ""
         log(f"  [{i}/{len(docs)}] {doc.doc_id}: {len(doc.pages)} pages{extra}", flush=True)
 
+    if PEEL_STATS:
+        log("Name spans with medical-term words at an edge: " + ", ".join(f"{k} {n}" for k, n in sorted(PEEL_STATS.items())))
     clock("phase 1: rules + LLM detection")
     registry = Registry(paths.registry)
     registry.build(mentions, identifiers, allow)
@@ -343,7 +350,7 @@ def run(cfg, paths, use_llm=True, accept_warnings=False, limit=None, log=print):
     if corpus_ids:   # one alternation (longest first): a pattern per ID made each page ~1,000 scans (2026-09-28)
         alt = "|".join(re.escape(v) for v in sorted(corpus_ids, key=len, reverse=True))
         patterns.append((re.compile(rf"(?<![\w-])(?:{alt})(?![\w-])"), "[ID]", "ID", False))
-    fz_names = fuzzy.name_targets(registry, rules.kept_categories(policy))
+    fz_names = fuzzy.name_targets(registry, rules.kept_categories(policy), allow)
     fz_digits = fuzzy.digit_targets(identifiers)
     fz_clin = fuzzy.clinician_names(registry)
     ents = Counter(e["cat"] for e in registry.entities)

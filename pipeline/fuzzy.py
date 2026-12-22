@@ -43,13 +43,18 @@ def within(a, b, k):
     return prev[-1] <= k
 
 
-def name_targets(registry, kept_cats=()):
-    """[(normalised name part, token, cat)] for the patient and redacted people."""
+def name_targets(registry, kept_cats=(), allow=None):
+    """[(normalised name part, token, cat)] for the patient and redacted people. A redacted person's name part that is a
+    listed medical term is skipped, as in the exact name search (Registry.patterns): an entity the model fused from a
+    test name and a person ("XR FEMUR <name>") otherwise turned the test word on every OCR'd page into that person
+    (2026-12-21). The patient's own name parts are always kept."""
     out = []
     for e in registry.entities:
         if e["cat"] not in ("PATIENT", "PERSON") or e["cat"] in kept_cats:
             continue
         parts = {p for f, l in e["names"] for p in (f, l) if p} | set(e.get("aliases", []))
+        if allow is not None and e["id"] != "PATIENT":
+            parts = {p for p in parts if not allow.bare_blocked(p)}
         for p in parts:
             p = letters(p)
             if len(p) >= 3:

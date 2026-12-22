@@ -52,6 +52,32 @@ def classify_locally(cfg_llm, term, excerpts):
         return "UNKNOWN"
 
 
+def describe_entity(registry, eid, allow, identifiers, log=print):
+    """Structure of one registry entity, as flags only: for each stored name pair and surface, whether each word is a
+    listed medical term, one of the patient's listed names, an initial, or something else. Never prints the words."""
+    from .names import norm
+    pinfo = identifiers.get("patient", {})
+    pw = {norm(w) for n in pinfo.get("names", []) for w in n.replace(",", " ").split() if len(w) > 1} \
+        | {norm(n) for n in pinfo.get("nicknames", [])}
+    e = next((x for x in registry.entities if x["id"] == eid), None)
+    if e is None:
+        log(f"{eid}: not in the registry")
+        return
+
+    def flags(s):
+        out = []
+        for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9'.\-]*", s or ""):
+            n = norm(w)
+            out.append("TERM" if n in allow.terms or n in allow.peel_words else "PATIENT-NAME" if n in pw
+                       else "INITIAL" if len(n) == 1 else "DIGITS" if n.isdigit() else "OTHER")
+        return " ".join(out) or "-"
+    log(f"{eid}: cat {e['cat']}, pinned {bool(e.get('pinned'))}, votes {e.get('votes')}, aliases {len(e.get('aliases', []))}")
+    for f, l in e["names"]:
+        log(f"  name pair: first [{flags(f)}] last [{flags(l)}]")
+    for s in e["surfaces"]:
+        log(f"  surface: [{flags(s)}]")
+
+
 def audit(paths, cfg=None, log=print, min_uses=5):
     registry = Registry(paths.registry)
     classify = cfg is not None and cfg.get("llm", {}).get("enabled", True)

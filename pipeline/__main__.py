@@ -62,7 +62,8 @@ def main():
     r.add_argument("--accept-warnings", action="store_true", help="publish despite WARN hits you have reviewed")
     r.add_argument("--limit", type=int, help="process only the first N documents (testing)")
     sub.add_parser("verify", help="re-run the leak check on the published output")
-    sub.add_parser("audit", help="count-only report of redacted PERSON entities (spots drug names etc.)")
+    a = sub.add_parser("audit", help="count-only report of redacted PERSON entities (spots drug names etc.)")
+    a.add_argument("--entity", help="describe one entity (e.g. PERSON-12) as flags only: term / patient name / other")
     sub.add_parser("ids", help="count-only inventory of detected identifier values; values go to a private file")
     d = sub.add_parser("doctor", help="check this machine: Python, GPU, Ollama and model choice, optional tools")
     d.add_argument("--bench", action="store_true", help="score the model on a built-in synthetic note (recall, speed)")
@@ -89,7 +90,11 @@ def main():
         inventory(cfg, paths)
         return 0
     if args.cmd == "audit":
-        from .audit import audit
+        from .audit import audit, describe_entity
+        if args.entity:
+            from .names import Allowlist, Registry
+            describe_entity(Registry(paths.registry), args.entity, Allowlist(cfg), load_identifiers(paths))
+            return 0
         audit(paths, cfg)
         return 0
     if args.cmd == "verify":

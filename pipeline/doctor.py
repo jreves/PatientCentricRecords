@@ -369,6 +369,60 @@ def check_tools(rep, cfg):
         rep.todo("install Google Chrome or Chromium, or set PCR_BROWSER to a Chromium-based browser")
 
 
+def zip_summary(path):
+    """What a zip holds, as counts only: members by type, folder depth, sizes. Member names can carry the patient's
+    name or record numbers, so they are never printed."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            members = [m for m in z.infolist() if not m.is_dir()]
+    except (zipfile.BadZipFile, OSError) as e:
+        return f"cannot be opened ({type(e).__name__})"
+    kinds, size = {}, 0
+    for m in members:
+        k = pathlib.PurePosixPath(m.filename).suffix.lower() or "(none)"
+        n, b = kinds.get(k, (0, 0))
+        kinds[k] = (n + 1, b + m.file_size)
+        size += m.file_size
+    depth = max((m.filename.count("/") for m in members), default=0)
+    nested = kinds.get(".zip", (0, 0))[0]
+    parts = ", ".join(f"{n} {k} ({b / 1e6:.1f} MB)" for k, (n, b) in sorted(kinds.items(), key=lambda kv: -kv[1][1]))
+    formats = {}
+    with zipfile.ZipFile(path) as z:
+        for m in members:
+            if pathlib.PurePosixPath(m.filename).suffix.lower() in (".xml", ".json", ".ndjson"):
+                with z.open(m) as f:
+                    f_ = doc_format(f.read(4096).decode("utf-8", "replace"))
+                formats[f_] = formats.get(f_, 0) + 1
+    return (f"{len(members)} file(s), {size / 1e6:.1f} MB unpacked, folders up to {depth} deep: {parts}"
+            + (f"; {nested} nested zip(s)" if nested else "")
+            + ("; formats: " + ", ".join(f"{n} {k}" for k, n in sorted(formats.items(), key=lambda kv: -kv[1])) if formats else ""))
+
+
+# Only these fixed labels are ever printed about a file's content.
+FHIR_TYPES = ("Bundle", "Patient", "Observation", "Condition", "MedicationRequest", "MedicationStatement", "MedicationAdministration",
+              "DiagnosticReport", "DocumentReference", "Encounter", "Procedure", "Immunization", "AllergyIntolerance", "CarePlan")
+
+
+def doc_format(head):
+    """Classify a file from its first few KB into a fixed set of format names (never echoing the text itself)."""
+    if "<ClinicalDocument" in head:
+        kind = {"2": "CCD", "3": "History & Physical", "4": "Consultation Note", "5": "Diagnostic Imaging Report",
+                "7": "Procedure Note", "8": "Discharge Summary", "9": "Progress Note", "14": "Referral Note"}
+        ids = re.findall(r'templateId root="2\.16\.840\.1\.113883\.10\.20\.22\.1\.(\d+)"', head)
+        return "C-CDA" + next((f" {kind[i]}" for i in ids if i in kind), "")
+    m = re.search(r'"resourceType"\s*:\s*"(\w+)"', head)
+    if m:
+        return "FHIR " + (m.group(1) if m.group(1) in FHIR_TYPES else "other resource")
+    if head.lstrip().startswith("<?xml-stylesheet") or "<xsl:stylesheet" in head:
+        return "XSL stylesheet"
+    if "<Submission" in head or "urn:ihe:iti:xds" in head or "XDSDocumentEntry" in head:
+        return "IHE XDM metadata"
+    if head.lstrip().startswith(("{", "[")):
+        return "JSON (other)"
+    return "XML (other)"
+
+
 def check_data(rep, cfg, paths):
     rep.section("Configuration and data")
     local = ROOT / "config" / "local.toml"
@@ -385,6 +439,8 @@ def check_data(rep, cfg, paths):
             kinds[p.suffix.lower() or "(none)"] = kinds.get(p.suffix.lower() or "(none)", 0) + 1
         summary = ", ".join(f"{n} {k}" for k, n in sorted(kinds.items()))
         (rep.ok if files else rep.warn)(f"source {s['name']!r}: {len(files)} file(s)" + (f" ({summary})" if files else ""))
+        for i, z in enumerate(p for p in files if p.suffix.lower() == ".zip"):
+            rep.info(f"  zip {i + 1}: " + zip_summary(z))
     (rep.ok if paths.identifiers.exists() else rep.warn)(
         "private/identifiers.toml present" if paths.identifiers.exists() else "private/identifiers.toml missing")
     if not paths.identifiers.exists():

@@ -192,6 +192,34 @@ def test_llm_category_sanity_and_term_exemptions(tmp_path):
     assert [text[s.start:s.end] for s in spans] == ["Jane Caris"]
 
 
+def test_test_name_fused_with_patient_name_is_narrowed(tmp_path):
+    """2026-12-21: the model read "<imaging test> <patient name>" in an order list as one person, so the test word
+    became a 'name part' redacted everywhere. A name span made of term words beside the patient's own name is
+    narrowed to the name; beside any other name the whole span stays redacted. Invented names; femur and
+    fluconazole are in config/medical_terms.txt (multi-word entry words count too)."""
+    from pipeline.core import locate_llm
+    from pipeline.names import Allowlist
+    allow = Allowlist({})
+    assert allow.blocks("femur") and allow.blocks("fluconazole")
+    pw = frozenset({"jane", "doe"})
+    text = "Orders: XR FEMUR Doe, Jane, 2 or more views. Fluconazole Jane Doe. Contact FEMUR Smith."
+    ents = [("FEMUR Doe, Jane", "PERSON"), ("Fluconazole Jane Doe", "PERSON"), ("FEMUR Smith", "PERSON")]
+    spans, _ = locate_llm(text, ents, allow, pw)
+    assert sorted(text[s.start:s.end] for s in spans) == ["Doe, Jane", "FEMUR Smith", "Jane Doe"]
+    spans, _ = locate_llm(text, ents, allow)   # without the patient's names nothing is narrowed
+    assert sorted(text[s.start:s.end] for s in spans) == ["FEMUR Doe, Jane", "FEMUR Smith", "Fluconazole Jane Doe"]
+    # a short word of a multi-word term ("XR" of an invented "XR Tibia Left 2 Views" entry) peels too
+    allow.terms.add("xr tibia left 2 views")
+    allow.peel_words |= {"xr", "tibia", "left", "2", "views"}
+    text = "XR TIBIA LEFT Doe, Jane, 2 views."
+    spans, _ = locate_llm(text, [("XR TIBIA LEFT Doe, Jane", "PATIENT")], allow, pw)
+    assert [text[s.start:s.end] for s in spans] == ["Doe, Jane"]
+    # an unknown word between the test name and her name stays redacted with the name
+    text = "XR TIBIA LEFT Qwil Doe, Jane, 2 views."
+    spans, _ = locate_llm(text, [("XR TIBIA LEFT Qwil Doe, Jane", "PATIENT")], allow, pw)
+    assert [text[s.start:s.end] for s in spans] == ["Qwil Doe, Jane"]
+
+
 def test_stale_registry_entities_are_dropped(tmp_path):
     from pipeline.names import Allowlist, Registry
     reg = Registry(tmp_path / "r.json")
@@ -462,6 +490,22 @@ def test_fuzzy_catches_ocr_garbled_identifiers(tmp_path):
     got = {nt[s:e].strip() for s, e, _, _ in fuzzy.number_hits(nt, digits)}
     assert any("O4/l2/1961" in g for g in got) and any("OO473921" in g for g in got) and any("555-Ol44" in g for g in got), got
     assert not any("10.2" in g for g in got)
+
+
+def test_fuzzy_skips_medical_term_name_parts(tmp_path):
+    """2026-12-21: the model fused a test word with a person's name ("Femur Thornbury"), and fuzzy matching on OCR'd
+    pages then redacted every "FEMUR" as that person. Name parts that are listed medical terms are not fuzzy targets
+    (as in the exact search), except the patient's own names. Invented names."""
+    from pipeline import fuzzy
+    from pipeline.names import Allowlist, Registry
+    allow = Allowlist({})
+    reg = Registry(tmp_path / "r.json")
+    reg.build([("Margaret Thornbury", "PATIENT"), ("Femur Thornbury", "PERSON")] * 2,
+              {"patient": {"names": ["Margaret Thornbury"]}}, allow)
+    text = "XR FEMUR 2 views. Proximal right femur intact. Pt Th0rnbury."
+    hits = {text[s:e] for s, e, _, _ in fuzzy.name_hits(text, fuzzy.name_targets(reg, (), allow))}
+    assert "FEMUR" not in hits and "femur" not in hits and "Th0rnbury" in hits, hits
+    assert "FEMUR" in {text[s:e] for s, e, _, _ in fuzzy.name_hits(text, fuzzy.name_targets(reg))}, "old behaviour"
 
 
 def test_fuzzy_spares_clinician_full_name_near_a_family_name(tmp_path):

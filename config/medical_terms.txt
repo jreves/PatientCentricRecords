@@ -335,6 +335,7 @@ recist
 Contributor_system, IDXRAD
 PT/OT
 RQ375700
+Xr, Femur, 2 Or More View
 
 PET scan
 # sex fields ("Legal Sex: Female") were taken for a person's name (2026-10-21)

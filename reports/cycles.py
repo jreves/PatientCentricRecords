@@ -68,6 +68,12 @@ def grade(key, v):
 
 
 # --- the regimen and its cycles ------------------------------------------------------------------------------------------
+def dose_amount(text):
+    """(amount, unit) of a dose level's text, the total in mg when it gives one: "640 mg/m² (1,090 mg)" -> (1090.0, "mg")."""
+    found = [(float(n.replace(",", "")), u) for n, u in re.findall(r"(\d[\d,]*(?:\.\d+)?)\s*((?:mg|mcg|g)(?:/(?:m²|m2|kg))?)(?![\w/])", text)]
+    return next((x for x in found if x[1] == "mg"), found[0] if found else (None, ""))
+
+
 class Regimen:
     def __init__(self, r):
         self.r, self.drug = r, r["drug"]
@@ -119,6 +125,20 @@ class Regimen:
             if since <= d:
                 cur = lab
         return cur
+
+    def dose_steps(self):
+        """[(date, dose level, amount, unit)]: the first dose, then each change of dose, dated by the first dose *given* at
+        that level (a level set before a dose that was then skipped starts with the next one). Where doses aren't
+        confirmed by a record, the level's own date is used; a level never given is left out."""
+        out = []
+        for i, (since, lab) in enumerate(self.dose_levels):
+            until = self.dose_levels[i + 1][0] if i + 1 < len(self.dose_levels) else self.end + timedelta(days=1)
+            d = since
+            if self.has_records and since >= self.records_from:
+                d = min((g for g in self.given if since <= g < until), default=None)
+            if d and d <= self.end:
+                out.append((d, lab, *dose_amount(lab)))
+        return out
 
     def cycle_of(self, d):
         """The cycle a date falls in (a date just before the first day 1 belongs to cycle 1)."""
@@ -670,6 +690,20 @@ def treatment_chart(reg):
     if not zoom:
         return ""
     cfg, legend = zoom
+    steps = reg.dose_steps()
+    if len(steps) > 1:   # the dose on the bar, and each change marked down to the tumour marker's line
+        doses, notes = [], []
+        for (d, lab, n, unit), before in zip(steps, [None] + steps):
+            arrow = "" if not before or None in (n, before[2]) or unit != before[3] or n == before[2] else "↓" if n < before[2] else "↑"
+            iso = d.isoformat()
+            doses.append(dict(date=iso, label=f"{n:,.10g} {unit}" if n else lab.split(",")[0], arrow=arrow))
+            near = timeline.ca_before(iso, 45)
+            notes.append(f"{common.fmt(iso)}: {lab}" + (f" [{timeline.mname()} {near[1]:g} on {common.fmt(near[0])}]" if near else ""))
+        named = [b for b in cfg["bars"] if b.get("label", "").lower() == reg.drug.lower()]
+        cfg["bars"] = [dict(b, doses=doses, note=" ".join(x for x in (b.get("note", ""), "Doses, from the first given at each level: " + "; ".join(notes) + ".") if x))
+                       if b in named else b for b in cfg["bars"]]
+        if named:
+            legend = legend + [("txt", "▼┆", "dose change")]
     since = common.fmt(reg.start.isoformat())
     span = f"{since} – present" if reg.ongoing else f"{since} – {common.fmt(reg.end.isoformat())}"
     how = "The treatment timeline, zoomed in. Numbers match the key below; empty rows are left out."

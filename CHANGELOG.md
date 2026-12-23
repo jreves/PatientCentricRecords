@@ -112,6 +112,8 @@
   **Rerun the pipeline** (0.8.9); PDFs are read again, which takes a few minutes.
 - **Cycles report, treatment timeline:** page 2 is the case's treatment chart zoomed to the regimen, from two weeks before
   its first dose to today (or its end), with a key. A new regimen gets its own report and window.
+  The regimen's bar shows each dose, and every dose change is marked with a line down to the tumour marker's chart, dated by
+  the first dose given at the new level.
 - **Timeline charts:** the newest events' numbers are no longer cut off at the right edge, and windows of a few months get
   day ticks.
 - **Pathology report:** a result can be `inc`, not detected but not ruled out (e.g. too little tumour DNA in the sample).

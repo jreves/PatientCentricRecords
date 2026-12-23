@@ -88,7 +88,17 @@
     let y = 8; const laneY = {};
     for (const l of cfg.lanes) { laneY[l.id] = y; y += H_[l.id]; }
     const lanesBottom = y;
-    const line = cfg.line, lineTop = y + 26, lineH = line ? 150 : 0, lineBottom = line ? lineTop + lineH : lanesBottom;
+    // Dose changes of a bar (all but its first dose): labelled above the marker's chart, in as many rows as they need.
+    const steps = cfg.bars.flatMap(b => (b.doses || []).slice(1).filter(s => laneOf(b.lane) && inRange(s.date)).map(s => ({ ...s, bar: b }))), stepRows = [];
+    for (const s of steps) {
+      s.text = `${s.arrow ? s.arrow + " " : ""}${s.label} (${fmt(s.date)})`;
+      const xx = x(s.date), w = textW(s.text, 11), tx = cfg.today && inRange(cfg.today) ? x(cfg.today) : Infinity;
+      s.right = xx + 5 + w < Math.min(L + plotW, tx >= xx ? tx : Infinity);
+      const a = s.right ? xx + 5 : xx - 5 - w;
+      s.row = stepRows.findIndex(r => !overlaps(r, a, a + w)); if (s.row < 0) s.row = stepRows.push([]) - 1;
+      stepRows[s.row].push([a, a + w]);
+    }
+    const line = cfg.line, lineTop = y + 26 + 13 * Math.max(0, stepRows.length - 1), lineH = line ? 150 : 0, lineBottom = line ? lineTop + lineH : lanesBottom;
     const H = lineBottom + 44;
 
     // ---- draw ---------------------------------------------------------------------------------------------------
@@ -145,6 +155,17 @@
         const r = el("rect", { x: hs + 1, y: by + 1, width: Math.max(2, he - hs - 2), height: barH - 2, rx: 3, fill: "none", stroke: color, "stroke-width": 1.5, "stroke-dasharray": "3 2" }, g);
         tipOn(r, `<b>${esc(b.label)}: held</b><span class="when">${fmt(h0)} – ${fmt(h1)}</span><br>${esc(why)}${b.holdCtx ? `<br><span class="when">${esc(b.holdCtx)}</span>` : ""}`);
       }
+      const doses = b.doses || [];
+      doses.forEach((s, i) => {   // the dose written on its stretch of the bar, and a mark where it changed
+        const s0 = Math.max(L, x(s.date)), s1 = Math.min(L + plotW, i + 1 < doses.length ? x(doses[i + 1].date) : xe);
+        if (i && inRange(s.date)) {
+          el("line", { x1: s0, x2: s0, y1: by + barH, y2: lineBottom, stroke: color, "stroke-width": 1.4, "stroke-dasharray": "5 3" }, g);
+          el("line", { x1: s0, x2: s0, y1: by, y2: by + barH, stroke: css("--surface-1"), "stroke-width": 2 }, g);
+          el("path", { d: s.arrow === "↑" ? `M${s0},${by + barH} l5,7 l-10,0 z` : `M${s0 - 5},${by + barH} l10,0 l-5,7 z`, fill: color }, g);
+        }
+        if (barH >= 12 && s1 - s0 >= textW(s.label, 10.5) + 6)
+          el("text", { x: (s0 + s1) / 2, y: by + barH - 3, "text-anchor": "middle", "font-size": 10.5, "font-weight": 600, fill: css("--surface-1"), "pointer-events": "none" }, g).textContent = s.label;
+      });
       if (b.ongoing) el("path", { d: `M${xe + 3},${by} l7,${barH / 2} l-7,${barH / 2} z`, fill: color }, inRange(b.end) ? mg : g);
       if (b.continues) el("line", { x1: xe + 2, x2: xe + 26, y1: by + barH / 2, y2: by + barH / 2, stroke: color, "stroke-width": 2, "stroke-dasharray": "2 4" }, g);
       const hit = el("rect", { x: xs - 4, y: by - 4, width: w + 8 + (b.continues ? 24 : 0), height: barH + 8, fill: "transparent" }, g);
@@ -179,6 +200,9 @@
       tipOn(hit, `<b>${esc(m.title || "")}</b><span class="when">${m.approx ? "~" : ""}${fmt(m.date)}</span>${m.text ? "<br>" + esc(m.text) : ""}${m.ctx ? `<br><span class="when">${esc(m.ctx)}</span>` : ""}`);
     }
 
+    if (line) for (const s of steps)
+      el("text", { x: x(s.date) + (s.right ? 5 : -5), y: lineTop - 7 - s.row * 13, "text-anchor": s.right ? "start" : "end", "font-size": 11, "font-weight": 600,
+                   fill: ink, stroke: surf, "stroke-width": 3, "paint-order": "stroke" }, g).textContent = s.text;
     if (line) {
       const vis = line.points.filter(([d]) => inRange(d)), vmax = Math.max(line.uln * 1.25, ...vis.map(p => p[1])) * 1.08;
       const yv = v => lineBottom - v / vmax * lineH;

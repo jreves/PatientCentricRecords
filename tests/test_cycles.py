@@ -250,3 +250,20 @@ def test_no_treatment_chart_without_an_oncology_chart(cy, monkeypatch):
     from reports import timeline
     monkeypatch.setattr(timeline, "C", lambda: {"charts": {}})
     assert cy.treatment_chart(regimen(cy)) == ""
+
+
+def test_dose_changes_are_marked_from_the_first_dose_given(cy):
+    assert cy.dose_amount("640 mg/m² (1,090 mg), reduced") == (1090.0, "mg") and cy.dose_amount("7.5 mg/kg") == (7.5, "mg/kg")
+    assert cy.dose_amount("reduced") == (None, "")
+    levels = [["2026-07-01", "800 mg/m² (1,360 mg)"], ["2026-07-08", "640 mg/m² (1,090 mg)"], ["2026-09-23", "500 mg"]]
+    reg = regimen(cy, doses=levels, infusions=[{"date": "2026-07-01"}, {"date": "2026-07-15"}, {"date": "2026-07-29"}])
+    assert [(d.isoformat(), n) for d, _, n, _ in reg.dose_steps()] == [("2026-07-01", 1360), ("2026-07-15", 1090)], \
+        "the 7/8 dose was skipped, and the last level never given"
+    assert [d.isoformat() for d, *_ in regimen(cy, doses=levels).dose_steps()] == ["2026-07-01", "2026-07-08", "2026-09-23"], "no records"
+
+
+def test_dose_changes_show_on_the_treatment_chart(cy):
+    reg = regimen(cy, drug="Sacituzumab govitecan", start="2025-10-06", doses=[["2025-10-06", "10 mg/kg"], ["2025-11-24", "7.5 mg/kg, from cycle 3"]])
+    page = cy.treatment_chart(reg)
+    assert '"date": "2025-11-24", "label": "7.5 mg/kg", "arrow": "\\u2193"' in page and "dose change" in page
+    assert "dose change" not in cy.treatment_chart(regimen(cy, drug="Sacituzumab govitecan", start="2025-10-06", doses=[["2025-10-06", "10 mg/kg"]]))

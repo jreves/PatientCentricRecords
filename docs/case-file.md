@@ -235,6 +235,8 @@ Each regimen:
 When the case has an `oncology` chart (`charts.yaml`), the report's second page is that chart zoomed to the regimen: from
 two weeks before the first dose to two weeks past today, or past the regimen's `end`. It widens as treatment goes on. When
 the treatment changes, give the old regimen its `end` and add the new one: it gets its own report and its own window.
+When `doses` lists more than one level, the regimen's bar (the one labelled with its `drug`) shows each dose, and every
+change is marked with a line down to the tumour marker, dated by the first dose given at the new level.
 
 Each build also writes the family's **symptom log** for the cycle in progress, as a printable page
 (`symptom_log_<drug>_cycleN_<date>.pdf`) and a spreadsheet (`symptom_log_<drug>_cycleN.xlsx`): one row per day, with

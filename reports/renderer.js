@@ -23,7 +23,7 @@
   function render(host, cfg, rangeKey, opts = {}) {
     const css = v => getComputedStyle(host.closest(".viz-root") || document.body).getPropertyValue(v).trim();
     const tip = tipLayer();
-    const W = opts.width || Math.max(760, host.clientWidth), L = cfg.labelWidth || 196, R = 22, plotW = W - L - R;
+    const W = opts.width || Math.max(760, host.clientWidth), L = cfg.labelWidth || 196, R = opts.annotate ? 36 : 22, plotW = W - L - R;
     const [d0, d1] = cfg.ranges[rangeKey].slice(0, 2).map(T);
     const x = s => L + (T(s) - d0) / (d1 - d0) * plotW;
     const inRange = s => T(s) >= d0 && T(s) <= d1;
@@ -112,6 +112,11 @@
         const t = el("text", { x: x(s), y: lineBottom + 16, "text-anchor": "middle", "font-size": 11.5, fill: css("--text-secondary") });
         t.textContent = m === 0 ? yr : MN[m];
       }
+      if (spanYears < 0.6) for (let m = 0; m < 12; m++) for (const d of [8, 15, 22]) {   // a short window: days within the month too
+        const s = `${yr}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`; if (!inRange(s)) continue;
+        el("line", { x1: x(s), x2: x(s), y1: lineBottom - 4, y2: lineBottom, stroke: css("--guide") });
+        const t = el("text", { x: x(s), y: lineBottom + 15, "text-anchor": "middle", "font-size": 10, fill: css("--text-muted") }); t.textContent = d;
+      }
     }
     for (const l of cfg.lanes) {
       const words = l.label.split("\n");
@@ -119,6 +124,7 @@
       el("line", { x1: L, x2: L + plotW, y1: laneY[l.id] + H_[l.id], y2: laneY[l.id] + H_[l.id], stroke: css("--grid") });
     }
     const g = el("g", { "clip-path": `url(#plot-${cfg.id})` });
+    const mg = el("g", {});   // markers (always inside the window) may reach into the margin, so the newest numbers aren't cut off
     if (cfg.today && inRange(cfg.today)) {
       el("line", { x1: x(cfg.today), x2: x(cfg.today), y1: 4, y2: lineBottom, stroke: css("--text-muted"), "stroke-width": 1.2 }, g);
       const tt = el("text", { x: x(cfg.today) + 3, y: lineBottom + 30, "text-anchor": "end", "font-size": 11, fill: css("--text-muted") }, g); tt.textContent = `today ${fmt(cfg.today)}`;
@@ -139,7 +145,7 @@
         const r = el("rect", { x: hs + 1, y: by + 1, width: Math.max(2, he - hs - 2), height: barH - 2, rx: 3, fill: "none", stroke: color, "stroke-width": 1.5, "stroke-dasharray": "3 2" }, g);
         tipOn(r, `<b>${esc(b.label)}: held</b><span class="when">${fmt(h0)} – ${fmt(h1)}</span><br>${esc(why)}${b.holdCtx ? `<br><span class="when">${esc(b.holdCtx)}</span>` : ""}`);
       }
-      if (b.ongoing) el("path", { d: `M${xe + 3},${by} l7,${barH / 2} l-7,${barH / 2} z`, fill: color }, g);
+      if (b.ongoing) el("path", { d: `M${xe + 3},${by} l7,${barH / 2} l-7,${barH / 2} z`, fill: color }, inRange(b.end) ? mg : g);
       if (b.continues) el("line", { x1: xe + 2, x2: xe + 26, y1: by + barH / 2, y2: by + barH / 2, stroke: color, "stroke-width": 2, "stroke-dasharray": "2 4" }, g);
       const hit = el("rect", { x: xs - 4, y: by - 4, width: w + 8 + (b.continues ? 24 : 0), height: barH + 8, fill: "transparent" }, g);
       const when = `${b.startApprox ? "~" : ""}${fmt(b.start)} – ${b.endApprox ? "~" : ""}${fmt(b.end)}${b.ongoing ? " (ongoing)" : ""}`;
@@ -147,7 +153,7 @@
       const lab = bLayout.get(b); if (!lab) continue;
       const ly = lane.labels === "above" ? by - 5 - lab.row * LROW : by + barH - 1;
       const t = lab.inside   // on the bar itself: surface-coloured ink, the bar's colour carries identity
-        ? el("text", { x: lab.lx, y: by + barH - 2.5, "font-size": 10.5, "font-weight": 600, fill: css("--surface-1"), "text-anchor": "start", "pointer-events": "none" }, g)
+        ? el("text", { x: lab.lx, y: by + barH - 2.5, "font-size": 10.5, "font-weight": 600, fill: css(b.faint ? "--text-primary" : "--surface-1"), "text-anchor": "start", "pointer-events": "none" }, g)
         : el("text", { x: lab.lx, y: ly, "font-size": 12, fill: css("--text-primary"), "text-anchor": lab.anchor }, g);
       t.textContent = lab.text;
     }
@@ -158,18 +164,18 @@
       const lane = laneOf(m.lane), row = mPlace.get(m), xx = x(m.date);
       const cy = laneY[m.lane] + (lane.markerTop || 14) + row * MROW, s = 6.5;
       const color = m.cls ? css(cfg.cls[m.cls]) : ink, shape = m.shape || "diamond";
-      if (shape === "diamond") el("path", { d: `M${xx},${cy - s} L${xx + s},${cy} L${xx},${cy + s} L${xx - s},${cy} Z`, fill: color, stroke: surf, "stroke-width": 2 }, g);
-      else if (shape === "diamond-open") el("path", { d: `M${xx},${cy - s} L${xx + s},${cy} L${xx},${cy + s} L${xx - s},${cy} Z`, fill: surf, stroke: color, "stroke-width": 2 }, g);
-      else if (shape === "circle") el("circle", { cx: xx, cy, r: 5.5, fill: color, stroke: surf, "stroke-width": 2 }, g);
-      else if (shape === "circle-open") el("circle", { cx: xx, cy, r: 5.5, fill: surf, stroke: color, "stroke-width": 2 }, g);
-      else if (shape === "square") el("rect", { x: xx - 5.5, y: cy - 5.5, width: 11, height: 11, rx: 2, fill: color, stroke: surf, "stroke-width": 2 }, g);
-      else if (shape === "tri-up") el("path", { d: `M${xx},${cy - 7} L${xx + 7},${cy + 5} L${xx - 7},${cy + 5} Z`, fill: color, stroke: surf, "stroke-width": 1.5 }, g);
-      else if (shape === "tri-down") el("path", { d: `M${xx},${cy + 7} L${xx + 7},${cy - 5} L${xx - 7},${cy - 5} Z`, fill: surf, stroke: color, "stroke-width": 2 }, g);
-      else if (shape === "bang") { el("circle", { cx: xx, cy, r: 7.5, fill: surf, stroke: color, "stroke-width": 1.5 }, g);
-        const t = el("text", { x: xx, y: cy + 4, "text-anchor": "middle", "font-size": 11, "font-weight": 700, fill: color }, g); t.textContent = "!"; }
+      if (shape === "diamond") el("path", { d: `M${xx},${cy - s} L${xx + s},${cy} L${xx},${cy + s} L${xx - s},${cy} Z`, fill: color, stroke: surf, "stroke-width": 2 }, mg);
+      else if (shape === "diamond-open") el("path", { d: `M${xx},${cy - s} L${xx + s},${cy} L${xx},${cy + s} L${xx - s},${cy} Z`, fill: surf, stroke: color, "stroke-width": 2 }, mg);
+      else if (shape === "circle") el("circle", { cx: xx, cy, r: 5.5, fill: color, stroke: surf, "stroke-width": 2 }, mg);
+      else if (shape === "circle-open") el("circle", { cx: xx, cy, r: 5.5, fill: surf, stroke: color, "stroke-width": 2 }, mg);
+      else if (shape === "square") el("rect", { x: xx - 5.5, y: cy - 5.5, width: 11, height: 11, rx: 2, fill: color, stroke: surf, "stroke-width": 2 }, mg);
+      else if (shape === "tri-up") el("path", { d: `M${xx},${cy - 7} L${xx + 7},${cy + 5} L${xx - 7},${cy + 5} Z`, fill: color, stroke: surf, "stroke-width": 1.5 }, mg);
+      else if (shape === "tri-down") el("path", { d: `M${xx},${cy + 7} L${xx + 7},${cy - 5} L${xx - 7},${cy - 5} Z`, fill: surf, stroke: color, "stroke-width": 2 }, mg);
+      else if (shape === "bang") { el("circle", { cx: xx, cy, r: 7.5, fill: surf, stroke: color, "stroke-width": 1.5 }, mg);
+        const t = el("text", { x: xx, y: cy + 4, "text-anchor": "middle", "font-size": 11, "font-weight": 700, fill: color }, mg); t.textContent = "!"; }
       const lab = labelOf(m);
-      if (lab) { const t = el("text", { x: xx + 10, y: cy + 4, "font-size": 11, "font-weight": ann ? 700 : 400, fill: css(ann ? "--text-primary" : "--text-secondary") }, g); t.textContent = lab; }
-      const hit = el("rect", { x: xx - 11, y: cy - 11, width: 22 + (lab ? textW(String(lab), 11) + 4 : 0), height: 22, fill: "transparent" }, g);
+      if (lab) { const t = el("text", { x: xx + 10, y: cy + 4, "font-size": 11, "font-weight": ann ? 700 : 400, fill: css(ann ? "--text-primary" : "--text-secondary") }, mg); t.textContent = lab; }
+      const hit = el("rect", { x: xx - 11, y: cy - 11, width: 22 + (lab ? textW(String(lab), 11) + 4 : 0), height: 22, fill: "transparent" }, mg);
       tipOn(hit, `<b>${esc(m.title || "")}</b><span class="when">${m.approx ? "~" : ""}${fmt(m.date)}</span>${m.text ? "<br>" + esc(m.text) : ""}${m.ctx ? `<br><span class="when">${esc(m.ctx)}</span>` : ""}`);
     }
 
@@ -218,8 +224,9 @@
           const pick = [shown[0], shown.reduce((a, b) => (b[3] > a[3] ? b : a)), shown[shown.length - 1]];
           [...new Set(pick)].forEach(p => {
             el("circle", { cx: p[0], cy: p[1], r: 3.5, fill: ink, stroke: surf, "stroke-width": 1.5 }, g);
-            const right = p[0] < L + plotW - 120;
-            const t = el("text", { x: p[0] + (right ? 7 : -7), y: Math.max(lineTop + 10, p[1] - 6), "text-anchor": right ? "start" : "end",
+            const right = p[0] < L + plotW - 120, next = pts[pts.indexOf(p) + 1];
+            const lift = right && next && next[3] > p[3] ? 13 : 6;   // a line rising to the right would run through the label
+            const t = el("text", { x: p[0] + (right ? 7 : -7), y: Math.max(lineTop + 10, p[1] - lift), "text-anchor": right ? "start" : "end",
                                    "font-size": 11, "font-weight": 600, fill: ink, stroke: surf, "stroke-width": 3, "paint-order": "stroke" }, g);
             t.textContent = `${p[3]} (${fmt(p[2])})`;
           });

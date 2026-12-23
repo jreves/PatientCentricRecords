@@ -227,3 +227,26 @@ def test_summary_names_a_dose_changed_partway_through_a_cycle(cy):
                   infusions=[{"date": d} for d in ("2026-08-03", "2026-08-10", "2026-08-24", "2026-08-31")])
     page = cy.summary_table(reg, cy.lab_data(), [])
     assert page.count("640 mg; from day 8: 512 mg") == 1   # cycle 2 only
+
+
+def test_treatment_chart_is_zoomed_to_the_regimen(cy):
+    from reports import timeline
+    ongoing, ended = regimen(cy, start="2026-08-01"), regimen(cy, start="2025-11-05", end="2026-02-10")
+    cfg, _ = timeline.treatment_window(ongoing.start, ongoing.end)   # today is 2026-10-01 in the example
+    assert cfg["ranges"][cfg["defaultRange"]] == ["2026-07-18", "2026-10-15"], "an ongoing treatment runs to today"
+    cfg, legend = timeline.treatment_window(ended.start, ended.end)
+    a, b = cfg["ranges"][cfg["defaultRange"]]
+    assert (a, b) == ("2025-10-22", "2026-02-24"), "a finished one stays at its own dates"
+    assert cfg["bars"] and all(str(x["start"]) <= b and str(x["end"]) >= a for x in cfg["bars"])
+    assert all(a <= str(m["date"]) <= b for m in cfg["markers"])
+    assert {x["id"] for x in cfg["lanes"]} == {x["lane"] for x in cfg["bars"] + cfg["markers"]}, "no empty rows"
+    assert {x[1] for x in legend if x[0] == "sw"} <= {cfg["cls"][x["cls"]] for x in cfg["bars"]}
+    assert not any(x[0] == "held" for x in legend), "the example's only hold ended before this window"
+    page = cy.treatment_chart(ended)
+    assert "Recent Treatment Timeline, 11/5/2025 – 2/10/2026" in page and "Timeline.mount(" in page
+
+
+def test_no_treatment_chart_without_an_oncology_chart(cy, monkeypatch):
+    from reports import timeline
+    monkeypatch.setattr(timeline, "C", lambda: {"charts": {}})
+    assert cy.treatment_chart(regimen(cy)) == ""

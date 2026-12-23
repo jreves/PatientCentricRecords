@@ -783,3 +783,46 @@ def test_document_of_only_scanned_pages_is_dropped_without_error(tmp_path):
     run(cfg, paths, use_llm=False, log=lambda *a, **k: None)
     assert len(list((paths.staging / "notes").glob("*.md"))) == 1
     assert (paths.review / "index.html").exists()
+
+
+def _double(s):
+    return "".join(ch if ch.isspace() else ch * 2 for ch in s)
+
+
+def test_doubled_bold_text_is_read_once():
+    """2026-12-22: a lab PDF drew its bold text twice; a birth date printed that way passed redaction and the leak check."""
+    from pipeline import extract
+
+    class Page:   # a PDF page whose bold copies pdfplumber can or can't drop by position
+        def __init__(self, text, deduped):
+            self.text, self.deduped = text, deduped
+
+        def extract_text(self):
+            return self.text
+
+        def dedupe_chars(self, tolerance):
+            return Page(self.deduped, self.deduped)
+
+    clean = "Patient and report summary\nPatient date of birth:1961-03-05\nReported in Ohio"
+    doubled = "\n".join(("Patient date of birth:" + _double("1961-03-05")) if "birth" in line else _double(line) for line in clean.split("\n"))
+    assert extract.has_doubled_text(doubled) and not extract.has_doubled_text(clean)
+    assert extract._pdf_page(Page(doubled, clean)) == clean, "by position"
+    assert extract._pdf_page(Page(doubled, doubled)) == clean, "by pattern, when the copies are too far apart"
+    ordinary = "Balloon bookkeeper 1122 ...... 000000 www.example.org aabbcc"
+    assert extract._pdf_page(Page(ordinary, "unused")) == ordinary, "ordinary double letters are left alone"
+
+
+def test_verify_reads_doubled_text(tmp_path):
+    from pipeline.names import Allowlist
+    from pipeline.verify import verify_texts
+    from pipeline.names import Registry
+    ids = {"patient": {"names": ["Marisol Quennevar"], "dob": "1961-03-05"}}
+    reg = Registry(tmp_path / "r.json")
+    reg.build([], ids, Allowlist({}))
+    reg.save()
+    text = f"Name: {_double('Marisol Quennevar')} born {_double('1961-03-05')}"
+    fails, warns = verify_texts({"d": text}, ids, tmp_path / "r.json", Allowlist({}))
+    assert {"known-name-doubled", "identifier-dob-doubled"} <= {f[0] for f in fails}, {f[0] for f in fails}
+    assert any(w[0] == "doubled-text" for w in warns)
+    fails, warns = verify_texts({"d": "Balloon bookkeeper, committee 000000000 ........"}, ids, tmp_path / "none.json", Allowlist({}))
+    assert not fails and not any(w[0] == "doubled-text" for w in warns)

@@ -34,9 +34,34 @@ def _clean(text):
     return "\n".join(line.rstrip() for line in text.split("\n")).strip()
 
 
+# Some PDFs draw bold text twice, a hair apart, and it extracts as "PPaattiieenntt": names, dates and IDs printed that way
+# match no rule. A run is 3+ doubled characters in a row; a page counts as doubled when 3 of its runs are words.
+DOUBLED_RUN = re.compile(r"(?:([^\s])\1){3,}")
+DOUBLED_WORD = re.compile(r"(?<!\S)(?:([^\W\d_])\1){2}(?!\S)")   # "iinn" on such a page
+
+
+def has_doubled_text(text):
+    runs = [m.group(0) for m in DOUBLED_RUN.finditer(text)]
+    return sum(r.isalpha() and len(set(r.lower())) > 2 for r in runs) >= 3
+
+
+def undouble(text):
+    """Every doubled run halved: "DDOOBB::0011--0022" -> "DOB:01-02"."""
+    return DOUBLED_WORD.sub(lambda m: m.group(0)[::2], DOUBLED_RUN.sub(lambda m: m.group(0)[::2], text))
+
+
+def _pdf_page(p):
+    text = p.extract_text() or ""
+    if has_doubled_text(text):
+        text = p.dedupe_chars(tolerance=1).extract_text() or ""   # exact: drops the second copy by its position
+        if has_doubled_text(text):   # drawn too far apart for that
+            text = undouble(text)
+    return _clean(text)
+
+
 def _pdf_pages(path):
     with pdfplumber.open(path) as pdf:
-        return [_clean(p.extract_text() or "") for p in pdf.pages]
+        return [_pdf_page(p) for p in pdf.pages]
 
 
 def _txt_pages(path):
@@ -141,7 +166,7 @@ READERS = {".pdf": _pdf_pages, ".txt": _txt_pages, ".docx": _docx_pages, ".xlsx"
 TEXTLESS = 50   # a page with fewer characters is treated as having no text layer (e.g. a scan)
 
 
-TEXT_CACHE_VERSION = 1   # bump when a reader's output changes, to invalidate cached extractions
+TEXT_CACHE_VERSION = 2   # bump when a reader's output changes, to invalidate cached extractions
 
 
 def ext_of(name):

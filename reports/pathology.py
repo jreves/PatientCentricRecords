@@ -12,13 +12,14 @@ D = common.D
 C = common.case()
 P = C.get("pathology", {})
 
-# status: pos (positive / mutation found) | neg (negative / not found) | disc (records disagree) | vus (uncertain significance)
+# status: pos (positive / mutation found) | neg (negative / not found) | disc (records disagree) | vus (uncertain significance) | inc (not detected, not ruled out)
 TESTS = P.get("tests", [])
 UNTESTED = [tuple(x) for x in P.get("untested", [])]
 MARKERS = [tuple(x) for x in P.get("markers", [])]
 SHORT = P.get("short", {})
 STATUS = {"pos": ("Positive / mutation found", "var(--text-primary)"), "neg": ("Negative / not found", "var(--text-muted)"),
-          "disc": ("Records disagree", "var(--series-4)"), "vus": ("Uncertain significance (VUS)", "var(--series-5)")}
+          "disc": ("Records disagree", "var(--series-4)"), "vus": ("Uncertain significance (VUS)", "var(--series-5)"),
+          "inc": ("Not detected, but not ruled out", "var(--text-muted)")}   # e.g. too little tumour DNA in the sample
 # (name, class, start, end, basis, test id it rested on or None)
 TREAT = [tuple(x) for x in P.get("treatments", [])]
 CLS = {k: tuple(v) for k, v in P.get("classes", {"endo": ["Endocrine", "var(--series-1)"], "targ": ["Targeted", "var(--series-6)"],
@@ -81,6 +82,8 @@ def status_mark(st, x, y, r=6.5):
     col = STATUS[st][1]
     if st == "neg":
         return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="var(--surface-1)" stroke="{col}" stroke-width="2"/>'
+    if st == "inc":
+        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="#fff" stroke="{col}" stroke-width="1.6" stroke-dasharray="2.4 2"/>'
     if st == "disc":
         return (f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="var(--surface-1)" stroke="{col}" stroke-width="2"/>'
                 f'<path d="M{x:.1f},{y - r:.1f} A{r},{r} 0 0 1 {x:.1f},{y + r:.1f} Z" fill="{col}"/>')
@@ -91,7 +94,7 @@ LEGEND = ('<div class="legend">'
           '<span><svg width="14" height="14">' + glyph("tissue", 7, 7, 5) + '</svg>tissue pathology</span>'
           '<span><svg width="14" height="14">' + glyph("blood", 7, 7, 5) + '</svg>blood test of tumour DNA (liquid biopsy)</span>'
           '<span><svg width="16" height="16">' + glyph("germline", 8, 8, 5) + '</svg>inherited (germline) genetic test</span>'
-          + "".join(f'<span><svg width="14" height="14">{status_mark(k, 7, 7, 5)}</svg>{e(v[0])}</span>' for k, v in STATUS.items())
+          + "".join(f'<span><svg width="14" height="14">{status_mark(k, 7, 7, 5)}</svg>{e(v[0])}</span>' for k, v in STATUS.items() if k != "inc" or any(st == "inc" for t in TESTS for st, _ in t["res"].values()))
           + "".join(f'<span><i class="sw" style="background:{c}"></i>{e(n)}</span>' for n, c in CLS.values())
           + "</div>")
 

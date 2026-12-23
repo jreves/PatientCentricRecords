@@ -7,6 +7,7 @@ Console output is counts and doc ids only; matched text goes to private/verify_r
 import re
 
 from . import rules
+from .extract import undouble
 from .names import Registry, parse_name
 
 TOKEN_RE = re.compile(r"\[(?:PATIENT|CLINICIAN|PERSON|FACILITY|DOB|ID|PHONE|ADDRESS|LOCATION|EMAIL|URL|REDACTED)"
@@ -18,6 +19,8 @@ WARN_PATTERNS = [(n, _P[n]) for n in ("phone", "ssn", "email", "url", "labeled-i
     ("bare-number-line", re.compile(r"^[ \t]*(?P<v>(?=(?:\D*\d){5})\d[\d\-]{3,18}\d)[ \t]*$", re.M)),   # one unlabelled number on a line
     ("dob-label", re.compile(rf"\b(?:DOB|Date[ \t]+of[ \t]+Birth)[ \t]*:?[ \t]*{rules.DATE}", re.I)),
     ("title-name", re.compile(rf"\b(?:Dr|Mr|Mrs|Ms|Miss)\.?[ \t]+{rules.NAME_WORD}")),
+    # letters or digits printed twice ("DDOOBB"): no other check can read them
+    ("doubled-text", re.compile(r"(?=(?P<a>\w)(?P=a)(?P<b>(?!(?P=a))\w)(?P=b))(?:([^\W_])\3){4,}")),
 ]
 
 
@@ -46,6 +49,12 @@ def verify_texts(texts, identifiers, registry_path, allow, policy=None, ocr_ids=
         for rx, cat in denylist.patterns:
             for m in rx.finditer(text):
                 fails.append((f"identifier-{cat.lower()}", doc_id, m.group(0), _context(orig, m.start(), m.end())))
+        single = undouble(text)   # the same identifiers printed with every character doubled
+        if single != text:
+            for rx, check, cap in [(rx, f"identifier-{cat.lower()}", False) for rx, cat in denylist.patterns] + [(rx, "known-name", cap) for rx, cap in known]:
+                found, have = ([m for m in rx.finditer(t) if not cap or m.group(0)[0].isupper()] for t in (single, text))
+                for m in found if len(found) > len(have) else []:
+                    fails.append((f"{check}-doubled", doc_id, m.group(0), _context(single, m.start(), m.end())))
         for rx, cap in known:
             for m in rx.finditer(text):
                 if not cap or m.group(0)[0].isupper():

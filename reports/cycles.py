@@ -15,7 +15,7 @@ from datetime import date, timedelta
 
 import yaml
 
-from . import common, labs
+from . import common, labs, timeline
 
 e = html.escape
 D = common.D
@@ -655,7 +655,26 @@ table.sum { font-size: 8pt; } table.sum td, table.sum th { padding: 1mm 2mm; } t
 ol.se { margin: 0; padding-left: 0; list-style: none; font-size: 7.8pt; columns: 2; column-gap: 6mm; } ol.se li { margin: 0 0 .6mm; break-inside: avoid; }
 ol.se li.hl b { color: var(--text-primary); } ul.x { margin: 0; padding-left: 4mm; font-size: 8.4pt; }
 .cols { display: grid; grid-template-columns: 1.2fr 1fr; gap: 4mm; } .card { break-inside: avoid; } h2.pb { break-before: page; }
+.zoom .fig-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8mm; } .zoom .fig-head h2 { margin-top: 0; }
+.zoom .how { font-size: 8.2pt; color: var(--text-secondary); text-align: right; } .zoom .controls { margin: 0 0 1mm; }
+.zoom .chart svg { display: block; width: 100%; height: auto; } .zoom h3 { font-size: 10pt; margin: 2.5mm 0 1mm; }
+table.key { font-size: 8pt; margin-top: 2mm; } table.key td, table.key th { padding: .8mm 1.4mm; } table.key tr { break-inside: avoid; }
+table.key td.num { font-weight: 700; } table.key .ctx { color: var(--text-secondary); font-size: 7.6pt; }
 """
+
+
+def treatment_chart(reg):
+    """The treatment timeline's chart zoomed to this regimen, from its first dose to today (or to its end): everything
+    else that happened during it, on one page. Empty when the case has no treatment chart."""
+    zoom = timeline.treatment_window(reg.start, reg.end)
+    if not zoom:
+        return ""
+    cfg, legend = zoom
+    since = common.fmt(reg.start.isoformat())
+    span = f"{since} – present" if reg.ongoing else f"{since} – {common.fmt(reg.end.isoformat())}"
+    how = "The treatment timeline, zoomed in. Numbers match the key below; empty rows are left out."
+    return common.annotated_fig(cfg, "treatment", f"Recent Treatment Timeline, {span}", how, legend,
+                                "Treatments and other care shown as bars").replace('class="fig-page"', 'class="p zoom"', 1)
 
 
 def build(r, data):
@@ -730,7 +749,7 @@ def build(r, data):
           '<li>A lab drawn up to 3 days before day 1 counts as that cycle\'s pre-dose value ("pre").</li>'
           f'<li>{"A dose is given only when an infusion record shows it." if reg.has_records else "Until infusion records are added, no dose is shown as given."}</li>'
           '</ul></div></div></section>')
-    return reg, p1 + p2 + p2b + p3
+    return reg, p1 + treatment_chart(reg) + p2 + p2b + p3
 
 
 def main():
@@ -743,7 +762,7 @@ def main():
         reg, body = build(r, data)
         slug = re.sub(r"[^a-z0-9]+", "_", reg.drug.lower()).strip("_")
         doc = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{e(reg.drug)} cycles</title><style>{CSS}</style></head>'
-               f'<body><div class="viz-root print"><div class="wrap">{body}</div></div></body></html>')
+               f'<body><div class="viz-root print"><div class="wrap"><script>{common.RENDERER}</script>{body}</div></div></body></html>')
         pdf = common.write_and_print(f"cycles_{slug}", doc, f"cycles_{slug}_{C.built}.pdf")
         print("built:", pdf.name, pdf.stat().st_size, "bytes;", len(reg.cycles), "cycles")
         if r.get("symptom_log_sheet", True):   # the family's log for the cycle in progress (symptom_log.py)

@@ -17,6 +17,7 @@ from .common import D, e, fmt
 
 KIND = {"surgery": ("diamond", "Surgery"), "reduction": ("diamond-open", "Closed reduction"), "ed": ("circle-open", "ED visit"),
         "hosp": ("square", "Hospital stay"), "proc": ("circle", "Procedure"), "img": ("circle-open", "Diagnostic work-up")}
+SYMBOL = {"◆": "diamond", "◇": "diamond-open", "●": "circle", "○": "circle-open", "■": "square", "ⓘ": "bang", "▲": "tri-up", "▽": "tri-down"}
 READING = {"tri-up": "progression / new disease", "tri-down": "response", "circle-open": "stable / other"}
 
 
@@ -200,6 +201,30 @@ BUILDERS = {"oncology": build_oncology, "hospital": build_hospital, "visits": bu
 
 def charts():
     return {k: BUILDERS[s["type"]](s) for k, s in C()["charts"].items()}
+
+
+def treatment_window(start, end, lead=14, after=14):
+    """The case's treatment chart (its first ``oncology`` chart) zoomed to one treatment: (config, legend), or None without
+    such a chart. The window runs from ``lead`` days before the start to ``after`` days past the end (dates). Rows with
+    nothing in the window are left out, and so are the legend's colours and symbols that aren't drawn."""
+    key = next((k for k, s in C().get("charts", {}).items() if s["type"] == "oncology"), None)
+    if not key:
+        return None
+    cfg = build_oncology(C()["charts"][key])
+    a, b = (start - timedelta(days=lead)).isoformat(), (end + timedelta(days=after)).isoformat()
+    bars = [x for x in cfg["bars"] if str(x["start"]) <= b and str(x["end"]) >= a]
+    markers = [x for x in cfg["markers"] if a <= str(x["date"]) <= b]
+    used = {x["lane"] for x in bars + markers}
+    colours = {cfg["cls"].get(x.get("cls")) for x in bars}
+    cfg = dict(cfg, id=f"{cfg['id']}-zoom", ranges={"treatment": [a, b]}, defaultRange="treatment", bars=bars, markers=markers,
+               lanes=[x for x in cfg["lanes"] if x["id"] in used])
+    held = any(str(h[0]) <= b and str(h[1]) >= a for x in bars for h in x.get("holds", []))
+    shapes = {x.get("shape") for x in markers}
+    def drawn(x):
+        if x[0] == "sw":
+            return x[1] in colours
+        return held if x[0] == "held" else SYMBOL.get(x[1]) in shapes | {None}   # an unknown symbol stays
+    return cfg, [x for x in legend(key) if drawn(x)]
 
 
 def legend(key):

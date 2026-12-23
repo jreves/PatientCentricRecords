@@ -106,6 +106,16 @@
 - **Blood counts chart:** the latest value of each panel is labelled in a right margin, clear of the lowest value's label,
   and the dose rows are further apart.
 
+- **Privacy fix, doubled text:** some PDFs draw bold text twice, and it extracted with every character doubled
+  ("DDOOBB"), so a name, date of birth or ID printed that way was not redacted, and the leak check missed it. Such pages are
+  now read once, and the leak check fails on known identifiers in doubled form and warns on any doubled text.
+  **Rerun the pipeline** (0.8.9); PDFs are read again, which takes a few minutes.
+- **Cycles report, treatment timeline:** page 2 is the case's treatment chart zoomed to the regimen, from two weeks before
+  its first dose to today (or its end), with a key. A new regimen gets its own report and window.
+- **Timeline charts:** the newest events' numbers are no longer cut off at the right edge, and windows of a few months get
+  day ticks.
+- **Pathology report:** a result can be `inc`, not detected but not ruled out (e.g. too little tumour DNA in the sample).
+
 ## 0.9.0 (continued, before the first push)
 
 - **Source audit** (`python -m reports audit`, run after every build): every statement in a case cites a published

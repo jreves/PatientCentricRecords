@@ -175,7 +175,7 @@ editable `.docx` with the same content). It has no identity block: name and date
 
 **`pathology`**:
 - `tests: [{id, date, kind: tissue|blood|other, title, lab, summary, res: {MARKER: [status, text]}}]`, where status
-  is `pos`, `neg`, `disc` (the records disagree) or `vus`.
+  is `pos`, `neg`, `disc` (the records disagree), `vus` or `inc` (not detected, but not ruled out).
 - `untested: [[date, what, note]]`: progressions with no new test.
 - `markers: [[MARKER, row label]]`, and `short: {MARKER: label}`.
 - `treatments: [[name, class, start, end, basis, test id or null]]`, plus `classes: {class: [label, color]}` and
@@ -231,6 +231,10 @@ Each regimen:
   visits (cite them as family reports).
 - `planned: [[when, text]]`: upcoming events from the plan (the next scheduled doses are added automatically).
 - `symptom_log_sheet: false` to skip the log sheet below.
+
+When the case has an `oncology` chart (`charts.yaml`), the report's second page is that chart zoomed to the regimen: from
+two weeks before the first dose to two weeks past today, or past the regimen's `end`. It widens as treatment goes on. When
+the treatment changes, give the old regimen its `end` and add the new one: it gets its own report and its own window.
 
 Each build also writes the family's **symptom log** for the cycle in progress, as a printable page
 (`symptom_log_<drug>_cycleN_<date>.pdf`) and a spreadsheet (`symptom_log_<drug>_cycleN.xlsx`): one row per day, with

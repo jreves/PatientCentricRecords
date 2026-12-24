@@ -58,12 +58,14 @@ HEIGHT = re.compile(r"Height: (\d{2}(?:\.\d+)? ?in|\d{3}(?:\.\d+)? ?cm)\b")
 
 
 def vitals_row(case):
-    """With ``emergency.vitals_row: true``, the latest measured weight (a vitals line, as on the weight chart; not a
-    weight the patient reported) and the latest recorded height, from the published notes."""
+    """With ``emergency.vitals_row: true``, the latest measured weight (a vitals line or table, as on the weight chart; not
+    a weight the patient reported) and the latest recorded height, from the published notes."""
     if not case.get("emergency", {}).get("vitals_row"):
         return []
-    from .vitals import WEIGHT
+    from .vitals import WEIGHT, remote_day, table_vitals
     weight = height = None
+    remote = set()
+    tables = {}   # {date: (weight, height)}: an export's table covers many visits, all older than the file's own date
     for f in sorted(case.notes.glob("2*.md"), reverse=True):
         text = f.read_text(encoding="utf-8")
         if weight is None:
@@ -73,8 +75,14 @@ def vitals_row(case):
         if height is None:
             m = HEIGHT.search(text)
             height = m.group(1) if m else None
-        if weight and height:
-            break
+        if remote_day(text):
+            remote.add(f.name[:10])
+        t = table_vitals(text)
+        tables.update({d: (w, f"{t['height'][d]:g} in") for d, w in t["weight"].items()})
+    tables = {d: v for d, v in tables.items() if d not in remote}
+    if tables and (not weight or max(tables) > weight[0]):
+        d = max(tables)
+        weight, height = (d, tables[d][0]), tables[d][1]
     if not weight:
         return []
     return [["Weight / height" if height else "Weight", f"{weight[1]:g} lb" + (f" / {height}" if height else ""), common.fmt(weight[0])]]

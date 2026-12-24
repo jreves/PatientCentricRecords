@@ -1,6 +1,6 @@
 """Lab values from the published notes, in two layouts:
-- lab tables in visit notes ("LabResults <dates>" then one row per test). A row is used only when it has exactly one value
-  per date (chemistry rows sometimes skip cells, which would misalign them);
+- lab tables in visit notes ("LabResults <dates>" then one row per test). A row with one value per
+  date is read as it stands; a row with skipped cells only where other results leave one possible place (``place_short_row``);
 - result rows of C-CDA documents as the pipeline renders them ("<panel> | <test unit (range)> | <value> | <YYYY-MM-DD>"),
   one value and its date per row, or a whole-record CCD's results table
   ("MM/DD/YYYY | <panel> | <test> | <unit> | <low> | <high> | <value> | ...").
@@ -8,6 +8,7 @@ Where two notes report the same test and date, the later note wins.
 
 The table format and row labels (``labs:`` in the case file) follow the oncology EHR the notes came from; adjust them there
 for another practice's format."""
+import itertools
 import re
 
 from . import common
@@ -82,6 +83,17 @@ def results(pattern, unit):
     return out
 
 
+def place_short_row(dates, vals, known):
+    """{date: value} for a table row with fewer values than dates, using the results already known for some dates.
+
+    The cells are printed in date order with the empty ones left out. Every way of placing them that contradicts no known
+    result is tried; a value is returned only if all of those put it on the same date."""
+    if not vals or not any(known.get(d) == v for d in dates for v in vals):
+        return {}
+    fits = [c for c in itertools.combinations(dates, len(vals)) if all(known.get(d, v) == v for d, v in zip(c, vals))]
+    return {c[0]: v for v, c in zip(vals, zip(*fits)) if len(set(c)) == 1}
+
+
 def parse(tests=None):
     """{test: {iso_date: value}} plus the number of notes that contributed.
 
@@ -93,7 +105,7 @@ def parse(tests=None):
     units = cfg.get("units_pattern", r"(?:x 10\^\d/uL|g/dL)")
     tests = {k: (v, units) if isinstance(v, str) else tuple(v) for k, v in tests.items()}
     out = {k: {} for k in tests}
-    used = 0
+    used, short = 0, []
     for f in sorted(notes().glob("*.md")):
         text = f.read_text(encoding="utf-8")
         hit = False
@@ -124,5 +136,10 @@ def parse(tests=None):
                         for d, v in zip(dates, vals):
                             out[key][d] = v
                         hit = True
+                    elif len(vals) < len(dates):
+                        short.append((key, dates, vals))
         used += hit
+    for key, dates, vals in short:   # last, when every complete row and single result is known
+        for d, v in place_short_row(dates, vals, out[key]).items():
+            out[key].setdefault(d, v)
     return out, used

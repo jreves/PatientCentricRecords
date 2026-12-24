@@ -188,7 +188,7 @@ end]]]]`, `events: [[date, text]]`, optional `panels: [[key, label, unit, low, h
 `header`, `units_pattern`) adapts the parser to another lab format. Text: `blood_counts_sub`.
 
 **`vitals`**: `title`, optional `start`/`end`, and `weight_axis: [low, high, [ticks]]`. Weight, Karnofsky/PPS and pain
-are read from the notes. Text: `vitals_sub` with `{stats}`, `{reported}` and `{n_pps}`.
+are read from the notes' vitals lines, and weight and pain also from the Vital Signs table of C-CDA visit records. Text: `vitals_sub` with `{stats}`, `{reported}` and `{n_pps}`.
 
 **`medications`**: `title`, optional `start`/`end`; `extra: [[name, group, start, end, ongoing, note]]` for medicines
 not on the visit lists; `current: [names]` from the family's current list (it wins over the notes); optional

@@ -746,7 +746,7 @@ def derived():
         pass
     wanted = C.get("reports") or []
     if not wanted or "vitals" in wanted:
-        out.append("Weight, performance status and pain: read from the vital-sign lines of the visit notes (each point is a note date).")
+        out.append("Weight, performance status and pain: read from the vital-sign lines of the visit notes and the vitals tables of visit records (each point is a visit date).")
     if not wanted or "medications" in wanted:
         out.append("Medication runs: read from the medication lists of the visit notes, plus the case's extra entries (audited above).")
     return out

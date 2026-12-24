@@ -812,6 +812,16 @@ def test_doubled_bold_text_is_read_once():
     assert extract._pdf_page(Page(ordinary, "unused")) == ordinary, "ordinary double letters are left alone"
 
 
+def test_label_after_a_name_is_not_a_surname():
+    """2026-12-23: a page header ran the name into the next label ("... Note Date:"), and "Note" was learned as a
+    surname and redacted in every document."""
+    from pipeline import rules
+    rx = next(r for name, r, _ in rules.NAME_RULES if name == "patient-label")
+    for label in ("Note Date: 01/02/2025", "Notes: see below", "Date: 01/02/2025"):
+        assert rx.search(f"Patient: Marisol Quennevar {label}")["n"] == "Marisol Quennevar"
+    assert rx.search("Patient: Marisol Noteworth")["n"] == "Marisol Noteworth", "only the whole word is a label"
+
+
 def test_verify_reads_doubled_text(tmp_path):
     from pipeline.names import Allowlist
     from pipeline.verify import verify_texts

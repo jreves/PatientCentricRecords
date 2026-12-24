@@ -92,6 +92,14 @@
   - Cycles report: a long dose note wraps before the next dose or the "today" line instead of running into it, and the
     "today" label stays on the page at the end of a cycle.
   - Cycles report: a dose note no longer fails when today falls a day after the dose; it runs past today's line.
+- **Over-redaction fix, labels after a name:** a page header that ran the patient's name into the next label ("... Note
+  Date:") made "Note" a surname, which was then redacted in every document. Rerun the pipeline if ordinary words are
+  missing from your notes.
+- **Vitals from C-CDA visit records:** the weight chart and the emergency summary also read the Vital Signs table
+  (weight, height, pain) and dated Karnofsky scores. A weight counts only when the BMI confirms pounds and inches; table
+  weights on telemedicine days and Karnofsky scores merely carried forward into a note are left out.
+- **Lab rows with skipped cells:** a visit-note lab row with fewer values than dates is used when results in other notes
+  leave only one possible date for a value; anything ambiguous is still skipped.
 - **Whole-record C-CDA exports:** the lab results table and the Medications Administered table of a full patient export
   are read. Lab values join the blood counts and the tumour-marker check; `cycles --discover` takes dose dates from the
   record of medications given, not from orders.

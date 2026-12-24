@@ -37,7 +37,7 @@ DATE_RE = re.compile(DATE, re.I)
 NAME_WORD = r"[A-Z][a-zA-Z'\-]+"
 _STOP = (r"(?!(?:DOB|MRN|DOS|Date|Age|Sex|Gender|Acct|Account|Phone|Fax|Provider|Visit|Encounter|Room"
          r"|Location|Female|Male|Patient|Race|PCP|Ref|Referring|Attending|Signed|Page|Printed|Time"
-         r"|Dept|Department|Specialty|Facility|Service|Status|Type|Reason|Chief|History|Diagnosis)\b)")
+         r"|Dept|Department|Specialty|Facility|Service|Status|Type|Reason|Chief|History|Diagnosis|Notes?)\b)")
 PERSON_NAME = (rf"{_STOP}{NAME_WORD}(?:(?:,[ \t]*|[ \t]+){_STOP}"
                rf"(?:[A-Z]\.?(?![a-zA-Z])|{NAME_WORD})){{0,3}}")
 TITLE_OPT = r"(?:(?:Dr|Mr|Mrs|Ms|Miss|Mx)\.?[ \t]+)?"

@@ -15,7 +15,26 @@ X0 = date.fromisoformat(V["start"]) if V.get("start") else date(2000, 1, 1)   # 
 X1 = date.fromisoformat(V["end"]) if V.get("end") else common.year_end(C.today)
 WEIGHT = [re.compile(r"Weight: (\d{2,3}(?:\.\d+)?) ?lb\b"), re.compile(r"Weight: \d+(?:\.\d+)? kg \((\d{2,3}(?:\.\d+)?) lb\)")]
 PAIN = re.compile(r"Pain Scale: (\d{1,2})\b")
-KPS = re.compile(r"Karnofsky:? (\d{2,3})(?:-(\d{2,3}))?%")
+KPS = re.compile(r"Karnofsky:? (\d{2,3})(?:-(\d{2,3}))?%(?:\s*\(Date:\s*(\d{2})/(\d{2})/(\d{4})\))?")
+KPS_ROW = re.compile(r"^(\d{2})/(\d{2})/(\d{4}) \| Karnofsky performance status \| (\d{2,3})\b", re.M)   # a C-CDA table of dated scores
+
+
+def performance(text, day, recorded):
+    """The Karnofsky score of a note's own visit, as (low, high), or None.
+
+    Notes are pre-filled with the last score entered in the record and its date ("90% (Date: 02/10/2024)"). A changed number
+    is the visit's own; the same number as ``recorded`` ({iso date: score}) has for that date was only carried forward."""
+    m = KPS.search(text)
+    if not m:
+        return None
+    lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
+    if m.group(5):
+        entered = f"{m.group(5)}-{m.group(3)}-{m.group(4)}"
+        if entered != day and lo == hi == recorded.get(entered):
+            return None
+    return lo, hi
+
+
 PPS = re.compile(r"Palliative Performance Scale\s*\n\s*(\d{2,3})%")
 # A weight the patient reports in the narrative (telemedicine visits have no vitals line), e.g. "weight today is approximately 151-153 lb"
 # or a single value said to be today's: "weight today is approximately 128 lb", "Current weight is around 152 lbs" (not a usual or
@@ -27,6 +46,36 @@ REPORTED = re.compile(r"[Ww]eight[^.\n]{0,40}?(\d{2,3})\s*-\s*(\d{2,3}) ?lb"
 def rep_text(lo, hi):
     """A reported weight: "151–153 lb", or "about 128 lb" for a single value."""
     return f"{lo}–{hi} lb" if lo != hi else f"about {lo} lb"
+# a CCD "Vital Signs" table row (a visit record or whole-record export): date | type | value, with no unit
+VITALS_ROW = re.compile(r"^(\d{2})/(\d{2})/(\d{4}) \| (Weight|Height|BMI|Pain Scale) \| (\d+(?:\.\d+)?)\s*(?:\||$)", re.M)
+
+
+def table_vitals(text):
+    """{"weight" | "height" | "pain": {iso date: value}} from a note's Vital Signs table.
+
+    The table names no units, so a weight counts only when the BMI of the same day confirms it is in pounds and the height
+    in inches (the height may come from another day)."""
+    col = {}
+    for mo, d, y, kind, v in VITALS_ROW.findall(text):
+        col.setdefault(kind, {}).setdefault(f"{y}-{mo}-{d}", float(v))
+    heights, bmi = col.get("Height", {}), col.get("BMI", {})
+    out = {"weight": {}, "height": {}, "pain": {d: int(v) for d, v in col.get("Pain Scale", {}).items() if v <= 10}}
+    for d, w in col.get("Weight", {}).items():
+        h = heights.get(d) or (heights[max(heights)] if heights else 0)
+        if h and d in bmi and abs(703 * w / h ** 2 - bmi[d]) < 0.6 and 80 <= w <= 250:
+            out["weight"][d] = w
+            out["height"][d] = h
+    return out
+
+
+REMOTE = re.compile(r"tele-?(?:medicine|health)|(?:video|virtual) visit", re.I)
+
+
+def remote_day(text):
+    """A telemedicine note without a weight line: any weight a table lists for that day was reported or carried forward."""
+    return bool(REMOTE.search(text[:6000])) and not any(rx.search(text) for rx in WEIGHT) and not VITALS_ROW.search(text)
+
+
 ERAS = []   # treatment eras on the axis, set in parse()
 ERA_COL = {"endo": "var(--series-1)", "chemo": "var(--series-2)", "adc": "var(--series-3)", "targ": "var(--series-6)", "immuno": "var(--series-5)"}
 
@@ -45,12 +94,17 @@ def parse():
     """{measure: {iso date: value}}; Karnofsky ranges ("70-80%") are kept as (low, high)."""
     global X0, ERAS
     out = {"weight": {}, "pain": {}, "kps": {}, "pps": {}, "reported": {}}
-    src = {}
+    src, tables, remote = {}, [], set()
+    recorded = {f"{y}-{mo}-{d}": int(v) for f in sorted(labs.notes().glob("2*.md"))
+                for mo, d, y, v in KPS_ROW.findall(f.read_text(encoding="utf-8"))}
     for f in sorted(labs.notes().glob("2*.md")):
         d = f.name[:10]
         if d < X0.isoformat():
             continue
         text = f.read_text(encoding="utf-8")
+        tables.append((f.name.split("_")[1], table_vitals(text)))
+        if remote_day(text):
+            remote.add(d)
         for rx in WEIGHT:
             m = rx.search(text)
             if m and 80 <= float(m.group(1)) <= 250:
@@ -69,10 +123,18 @@ def parse():
         m = PAIN.search(text)
         if m:
             out["pain"].setdefault(d, int(m.group(1)))
-        m = KPS.search(text)
-        if m:
-            lo = int(m.group(1)); hi = int(m.group(2) or lo)
-            out["kps"].setdefault(d, (lo, hi))
+        score = performance(text, d, recorded)
+        if score:
+            out["kps"].setdefault(d, score)
+    for kind, t in tables:   # last: a visit note's own vitals line wins, and a table covers many visits
+        for key in ("weight", "pain"):
+            for d, v in t[key].items():
+                if d >= X0.isoformat() and d not in out[key] and not (key == "weight" and d in remote | set(out["reported"])):
+                    out[key][d] = v
+                    src.setdefault(d, kind)
+    for d, v in recorded.items():
+        if d >= X0.isoformat():
+            out["kps"].setdefault(d, (v, v))
     if not V.get("start") and out["weight"]:
         X0 = common.month_start(min(out["weight"]))
     ERAS = [(b["label"], b["cls"], b["start"], b["end"]) for b in timeline.systemic() if b["end"] >= X0.isoformat()]
@@ -139,9 +201,10 @@ def chart(data):
     lw = lambda t: 5.7 * len(t)   # estimated width of a 10px bold label
     clear = lambda x0, x1, yy: not any(x0 < bx1 + 4 and bx0 < x1 + 4 and abs(yy - by) < 12 for bx0, bx1, by in boxes)
     top, bottom = yv(whi) + 10, yv(wlo) - 4
-    # The first, highest and lowest weights sit just above their points; the latest weight and the reported ones, which crowd the
-    # recent end of the axis, go below the data there.
-    labels = [(f"{v:g} lb ({common.fmt(d)})", d, yv(v), "fixed") for d, v in dict.fromkeys([w[0], hi_p, lo_p])]
+    # The highest weight sits just above its point, the first above the data around it and the lowest below; the latest weight
+    # and the reported ones, which crowd the recent end of the axis, go below the data there.
+    labels = [(f"{v:g} lb ({common.fmt(d)})", d, yv(v), "fixed" if (d, v) == hi_p else "below" if (d, v) == lo_p else "above")
+              for d, v in dict.fromkeys([hi_p, w[0], lo_p])]
     labels += [(f"{w[-1][1]:g} lb ({common.fmt(w[-1][0])})", w[-1][0], yv(w[-1][1]), "below")] if w[-1] not in labels else []
     labels += [(f"{rep_text(lo, hi)} reported ({common.fmt(d)})", d, yv(lo), "below") for d, (lo, hi) in sorted(data["reported"].items())]
     for t, d, own, pref in labels:

@@ -56,6 +56,18 @@ CCD_EXPORT = (
     "02/17/2025 | eribulin 1 MG Injection | intravenously | 1.9 mg | once | order only | 02/17/2025\n")
 
 
+def test_a_lab_row_with_skipped_cells_is_placed_only_when_certain():
+    """A count with no result on one date prints fewer values than dates; other notes' results can settle which is which."""
+    from reports.labs import place_short_row
+    dates = ["2025-03-20", "2025-03-13", "2025-03-06", "2025-02-27"]
+    known = {"2025-03-13": 1.1, "2025-03-06": 4.4}
+    assert place_short_row(dates, [2.6, 1.1, 4.4], known) == {"2025-03-20": 2.6, "2025-03-13": 1.1}, "4.4 could also be the last date's"
+    assert place_short_row(dates, [2.6, 1.1, 4.4], {**known, "2025-02-27": 3.3}) == {"2025-03-20": 2.6, "2025-03-13": 1.1, "2025-03-06": 4.4}
+    assert place_short_row(dates, [2.6, 4.4], {"2025-03-06": 4.4}) == {}, "both values have two possible places"
+    assert place_short_row(dates, [2.6, 1.1, 4.4], {}) == {}, "nothing to anchor it"
+    assert place_short_row(dates, [2.6, 1.1, 4.4], {"2025-03-13": 1.1, "2025-03-06": 9.9, "2025-02-27": 9.9}) == {}, "contradicts a known result"
+
+
 def test_lab_values_from_a_ccd_results_table(example, tmp_path, monkeypatch):
     """2026-12-21: a whole-record CCD export lists results as "date | panel | test | unit | low | high | result"; read
     like the other one-value-per-row layouts, the unit still checked. Invented values."""
@@ -202,6 +214,37 @@ def test_emergency_vitals_row_is_the_latest_measured_weight(example, tmp_path):
     (n / "2026-04-09_outpatient-visit_ab12cd34ef.md").write_text("Weight: 129.5 lb, Pain Scale: 0\n", encoding="utf-8")
     example.notes = n
     assert emergency.vitals_row(example) == [["Weight / height", "129.5 lb / 64 in", "4/9/2026"]]
+    table = "Vital Signs\nDate | Type | Value\n03/02/2026 | Weight | 131.00\n03/02/2026 | BMI | 22.50\n03/02/2026 | Height | 64.00\n"
+    (n / "2026-05-01_encounter-summary_ef56ab12cd.md").write_text(table, encoding="utf-8")
+    assert emergency.vitals_row(example)[0][2] == "4/9/2026", "an export's older rows are not dated by the export"
+    (n / "2026-05-02_encounter-summary_cd34ef56ab.md").write_text(table.replace("03/02", "04/20"), encoding="utf-8")
+    assert emergency.vitals_row(example) == [["Weight / height", "131 lb / 64 in", "4/20/2026"]]
+    (n / "2026-04-20_palliative-care-follow-up_ab34ef56cd.md").write_text("Telemedicine visit from her home.\n", encoding="utf-8")
+    assert emergency.vitals_row(example)[0][2] == "4/9/2026", "nobody weighed her on a video call"
+
+
+def test_a_carried_forward_karnofsky_score_is_not_this_visits():
+    """2026-12-24: notes are pre-filled with the last recorded score and its date; only a changed number is the visit's own."""
+    from reports.vitals import KPS_ROW, performance
+    recorded = {"2024-02-10": 90}
+    assert KPS_ROW.findall("02/10/2024 | Karnofsky performance status | 90") == [("02", "10", "2024", "90")]
+    assert performance("Karnofsky 90% (Date: 02/10/2024)", "2025-03-02", recorded) is None
+    assert performance("Karnofsky 90% (Date: 02/10/2024)", "2024-02-10", recorded) == (90, 90)
+    assert performance("Karnofsky 70-80% (Date: 02/10/2024)", "2025-03-02", recorded) == (70, 80)
+    assert performance("Karnofsky 80% (Date: 02/10/2024)", "2025-03-02", recorded) == (80, 80)
+    assert performance("Karnofsky: 80%", "2025-03-02", recorded) == (80, 80)
+
+
+def test_vitals_table_of_a_visit_record():
+    """2026-12-24: C-CDA visit records list vitals one per row, without units; the BMI must confirm pounds and inches."""
+    from reports.vitals import table_vitals
+    rows = lambda d, **kv: "".join(f"{d} | {k.replace('_', ' ')} | {v}\n" for k, v in kv.items())
+    t = (rows("03/02/2026", Weight="131.00", Height="64.00", BMI="22.50", Pain_Scale="3.00") + rows("04/09/2026", Weight="129.50", BMI="22.20")
+         + rows("05/04/2026", Weight="59.00", Height="163.00", BMI="22.20") + rows("06/01/2026", Weight="130.00")
+         + "06/01/2026 | WEIGHT CHECK | 130.00\n")
+    v = table_vitals("Vital Signs\nDate | Type | Value\n" + t.replace("05/04/2026 | Height | 163.00\n", ""))
+    assert v["weight"] == {"2026-03-02": 131.0, "2026-04-09": 129.5}, "kilograms, or no BMI to check against: left out"
+    assert v["pain"] == {"2026-03-02": 3} and v["height"]["2026-04-09"] == 64.0
 
 
 

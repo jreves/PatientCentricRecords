@@ -253,9 +253,9 @@ def out_of_range(key, v):
     return v < lo or v > hi
 
 
-def panel(reg, c, cur, keys, data, W=600, H=120):
+def panel(reg, c, cur, keys, data, W=600, H=128):
     """One small chart: the detail cycle's values (solid) and the cycle in progress (dashed), on a day-of-cycle axis."""
-    L, R, T, B = 46, 14, 26, 22
+    L, R, T, B = 46, 14, 36, 22
     x = axis(reg, W, L, R)
     series = [(k, in_cycle(reg, c, data[k]), in_cycle(reg, cur, data[k]) if cur else []) for k in keys]
     vals = [v for _, a, b in series for _, v, _ in a + b]
@@ -292,7 +292,7 @@ def panel(reg, c, cur, keys, data, W=600, H=120):
     for day in range(0, reg.length + 1, 7):
         s.append(f'<text x="{x(day):.1f}" y="{H - 8}" text-anchor="middle" font-size="9" fill="var(--text-muted)">{day or "pre"}</text>')
     s.append(f'<line x1="{L}" x2="{W - R}" y1="{H - B}" y2="{H - B}" stroke="var(--grid)"/>')
-    boxes, latest = [], []   # placed labels (x, baseline, width); the cycle in progress's latest value per series
+    points, latest = [], []   # the detail cycle's points to label (day, value, text); the cycle in progress's latest value per series
     for i, (k, pts, now) in enumerate(series):
         dash = "" if i == 0 else ' stroke-dasharray="5 3"'
         for p, faint in ((now, True), (pts, False)):
@@ -308,28 +308,32 @@ def panel(reg, c, cur, keys, data, W=600, H=120):
                 fill = "var(--series-2)" if gr or (k != "CA" and out_of_range(k, v)) else col
                 s.append(f'<circle cx="{x(dd):.1f}" cy="{y(v):.1f}" r="{3.4 if not faint else 2.6}" fill="{fill}"{op}>'
                          f'<title>{e(k)} {v:g} on {common.fmt(iso)}</title></circle>')
-                if not faint:   # first series labelled above its points, the second below
-                    tag = f" G{gr}" if gr and k != "CA" else ""
-                    ly = y(v) - 5 if i == 0 else y(v) + 13
-                    boxes.append((x(dd) + 5, ly, 5.6 * len(f"{v:g}{tag}")))
-                    s.append(f'<text x="{x(dd) + 5:.1f}" y="{ly:.1f}" font-size="9.5" font-weight="600" fill="var(--text-primary)" '
-                             f'stroke="var(--surface-1)" stroke-width="3" paint-order="stroke">{v:g}{tag}</text>')
+                if not faint:
+                    points.append((dd, v, f"{v:g}" + (f" G{gr}" if gr and k != "CA" else "")))
             if faint:
-                latest.append((i, now[-1]))
-    # "C5 84": the cycle in progress's latest value. The detail cycle's labels sit right of their points, so these go to the
-    # left where there is room (not against the value axis), each clear of the labels already placed.
-    for i, (dd, v, _) in sorted(latest, key=lambda t: y(t[1][1])):
-        txt = f"C{cur.n} {v:g}"
-        w = 5.2 * len(txt)
-        left = x(dd) - 6 - w > L + 4
-        lx, anchor = (x(dd) - 6, "end") if left else (x(dd) + 5, "start")
-        x0 = lx - w if left else lx
-        cands = [y(v) - 6, y(v) + 12, y(v) - 15, y(v) + 21, y(v) + 3] if left else [y(v) + 13, y(v) - 5, y(v) + 24, y(v) - 16]
-        clear = lambda ly: not any(px - 2 < x0 + w and x0 < px + pw + 2 and abs(ly - py) < 10.5 for px, py, pw in boxes)
-        ly = next((c for c in cands if clear(c)), cands[0])
-        boxes.append((x0, ly, w))
-        s.append(f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" font-size="9" fill="var(--text-secondary)" stroke="var(--surface-1)" '
-                 f'stroke-width="3" paint-order="stroke">{e(txt)}</text>')
+                latest.append((k, *now[-1][:2]))
+    # Labels go on last, over every line. Where both series have a point on a day, the upper one is labelled above and the lower
+    # one below; a label still in another's way moves on to the next free place.
+    boxes = []
+    for dd, v, txt in points:
+        px, w = x(dd) + 5, 5.8 * len(txt)
+        up, down = y(v) - 5, y(v) + 13
+        lower = any(d == dd and other > v for d, other, _ in points)
+        cands = [down, down + 10, up] if lower else [up, up - 10, down]
+        clear = lambda ly: not any(bx - 2 < px + w and px < bx + bw + 2 and abs(ly - by) < 10 for bx, by, bw in boxes)
+        ly = next((q for q in cands if clear(q)), cands[0])
+        boxes.append((px, ly, w))
+        s.append(f'<text x="{px:.1f}" y="{ly:.1f}" font-size="9.5" font-weight="600" fill="var(--text-primary)" '
+                 f'stroke="var(--surface-1)" stroke-width="3" paint-order="stroke">{txt}</text>')
+    if latest:   # the cycle in progress's latest values have their own line under the title, clear of the chart
+        when = lambda d: f"day {d}" if d >= 1 else "before day 1"
+        named = [(f"{SHORT.get(k, k).lower() if SHORT.get(k, k)[1:].islower() else SHORT.get(k, k)} " if len(keys) > 1 else "", dd, v)
+                 for k, dd, v in latest]
+        if len({dd for _, dd, _ in named}) == 1:
+            txt = f"C{cur.n} {when(named[0][1])}: " + ", ".join(f"{n}{v:g}" for n, _, v in named)
+        else:
+            txt = f"C{cur.n}: " + ", ".join(f"{n}{v:g} ({when(dd)})" for n, dd, v in named)
+        s.append(f'<text x="{L}" y="25" font-size="9.5" fill="var(--text-secondary)">{e(txt)}</text>')
     return f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="{e(label)} through cycle {c.n}">{"".join(s)}</svg>'
 
 

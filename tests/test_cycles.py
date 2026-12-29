@@ -267,3 +267,21 @@ def test_dose_changes_show_on_the_treatment_chart(cy):
     page = cy.treatment_chart(reg)
     assert '"date": "2025-11-24", "label": "7.5 mg/kg", "arrow": "\\u2193"' in page and "dose change" in page
     assert "dose change" not in cy.treatment_chart(regimen(cy, drug="Sacituzumab govitecan", start="2025-10-06", doses=[["2025-10-06", "10 mg/kg"]]))
+
+
+def test_detail_chart_labels_every_value_without_overlap(cy):
+    """2026-12-29: with two series in one chart, a label could cover the other series' label, and the cycle in progress's
+    values sat on top of the lines."""
+    import re
+    reg = regimen(cy)
+    c, cur = reg.cycles[2], reg.cycles[3]   # from 8/26 and 9/23
+    data = {"ALT": {"2026-08-26": 30, "2026-09-02": 61, "2026-09-23": 41}, "AST": {"2026-08-26": 33, "2026-09-02": 77, "2026-09-23": 47}}
+    svg = cy.panel(reg, c, cur, ["ALT", "AST"], data)
+    boxes = [(float(x), float(y), 5.8 * len(txt), txt) for x, y, txt in
+             re.findall(r'<text x="([\d.]+)" y="([\d.]+)" font-size="9.5" font-weight="600"[^>]*>([^<]*)</text>', svg)]
+    assert sorted(b[3].split()[0] for b in boxes) == ["30", "33", "61", "77"]
+    for i, (x, y, w, _) in enumerate(boxes):
+        assert not any(x < bx + bw and bx < x + w and abs(y - by) < 10 for bx, by, bw, _ in boxes[:i])
+    at = {b[3].split()[0]: b[1] for b in boxes}
+    assert at["77"] < at["61"] and at["33"] < at["30"], "the upper line's label is the upper one"
+    assert "C4 day 1: ALT 41, AST 47" in svg

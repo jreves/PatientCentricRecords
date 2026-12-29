@@ -15,7 +15,8 @@
   limit), albumin, calcium and red-cell size (MCV), the last three on a scale around their normal range. A value
   outside the normal range is marked even where CTCAE has no grade. The summary names creatinine or bilirubin only in
   a cycle where it was high. `cycles_tests` sets the patient's lab's own ranges. Each detail chart labels the cycle in
-  progress's latest value ("C5 84"), clear of the completed cycle's labels, so a lone new result isn't just a faint dot.
+  progress's latest value on its own line under the title ("C3 day 1: 41"), so a lone new result isn't just a faint dot.
+  With two tests in one chart, the upper line is labelled above and the lower below, so neither hides the other.
 - **Cycles that start early:** a listed day 1 can start a cycle early (after a skipped dose); the cycle before ends
   the day before, and its later dose days are dropped.
 - **Family symptom log:** each cycles build writes a one-row-per-day log sheet for the cycle in progress, with dates
@@ -77,6 +78,8 @@
   - The source audit no longer strips "<...>" from note text, which had deleted text between a lab range's "<" and a
     later ">".
   - A document made only of scanned pages no longer breaks a run; the log names its source.
+  - On scanned pages, a short name part spelled like a grammar word no longer hides that word throughout. Only a fixed
+    list of fully lowercase words is spared; capitalized and misread forms are still redacted. Rerun to restore them.
   - Unreadable model answers are cached, so audits don't re-ask.
   - The source audit sizes the evidence it shows the local model in estimated tokens, with room for the answer.
     Number-dense notes (lab tables, a marker spreadsheet) had overflowed the model's context within the character

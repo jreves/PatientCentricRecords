@@ -19,6 +19,13 @@ TO_DIGITS = str.maketrans({"o": "0", "O": "0", "D": "0", "l": "1", "I": "1", "i"
 WORD = re.compile(r"[A-Za-z0-9|$@!][A-Za-z0-9|$@!'\-]*")
 NUMERIC = re.compile(r"(?<![\w/])[0-9OoDlIi|!SsBZz][0-9OoDlIi|!SsBZz/.\-() ]{3,18}[0-9OoDlIi|!SsBZz](?![\w/])")
 
+# Grammar words that are never a name when written in lowercase. A short name part spelled like one matched it on every
+# scanned page. Deliberately short, without words that are also given names ("will", "may"): any other lowercase match
+# stays a hit, since a scan can lowercase a real name.
+FUNCTION_WORDS = frozenset("""a an and any are as at be been but by can did do does for from had has have he her him his how if in
+    is it its no nor not of off on or our out she so than that the their them then there they this to too was we were what
+    when who why with you your""".split())
+
 
 def max_dist(n):
     return 0 if n <= 4 else 1 if n <= 7 else 2
@@ -98,11 +105,12 @@ def name_hits(text, targets, clinicians=()):
 
     A near miss that is exactly part of a known clinician's full name, written out beside the other part
     ("CHEN, LI", "Li Chen MD"), is that clinician, not a misread patient name (a clinician's surname can be one
-    edit from a family name part). Exact matches of a target are always hits."""
+    edit from a family name part). Exact matches of a target are always hits,
+    except lowercase grammar words (FUNCTION_WORDS)."""
     words = [(m.start(), m.end(), letters(m.group(0))) for m in WORD.finditer(text)]
     hits = []
     for i, (s, e, w) in enumerate(words):
-        if len(w) < 3:
+        if len(w) < 3 or text[s:e] in FUNCTION_WORDS:
             continue
         for t, token, cat in targets:
             if within(w, t, max_dist(len(t))):

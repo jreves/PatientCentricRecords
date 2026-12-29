@@ -508,6 +508,15 @@ def test_fuzzy_skips_medical_term_name_parts(tmp_path):
     assert "FEMUR" in {text[s:e] for s, e, _, _ in fuzzy.name_hits(text, fuzzy.name_targets(reg))}, "old behaviour"
 
 
+def test_fuzzy_spares_lowercase_grammar_words():
+    """2026-12-29: a short name part spelled like a grammar word hid that word on every scanned page. Only the lowercase
+    word is spared: capitalised or misread forms, and other lowercase words, are still hits. Invented names."""
+    from pipeline import fuzzy
+    targets = [("but", "[PATIENT]", "PATIENT"), ("thornbury", "[PATIENT]", "PATIENT"), ("dale", "[PERSON-01]", "PERSON")]
+    text = "Stable but tired. BUT, MARGARET. But Thornbury came; 8ut thornbury and dale left."
+    assert [text[s:e] for s, e, _, _ in fuzzy.name_hits(text, targets)] == ["BUT", "But", "Thornbury", "8ut", "thornbury", "dale"]
+
+
 def test_fuzzy_spares_clinician_full_name_near_a_family_name(tmp_path):
     """2026-09-28: an OCR'd referring oncologist's surname was one edit from a family name part and became
     [PATIENT]. Written beside the rest of a known clinician's name it is the clinician; alone, or an exact

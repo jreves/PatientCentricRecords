@@ -305,3 +305,12 @@ def test_blood_count_labels_do_not_overlap(example, monkeypatch):
     assert all(b[2] <= 1320 for b in boxes)
     for i, a in enumerate(boxes):
         assert not any(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3] for b in boxes[:i])
+
+
+def test_blood_counts_use_the_labs_own_ranges(example):
+    """2026-12-30: a lab whose platelet range starts at 130 had 142 marked low in one report's typical range. The case's
+    cycles_tests ranges apply to the blood counts report too; a null keeps the default."""
+    from reports import blood_counts as bc
+    panels = [["PLT", "Platelets", "u", 150, 400, []], ["HGB", "Hemoglobin", "u", 12.0, 15.5, []]]
+    assert bc.lab_ranges(panels, {"PLT": [None, None, 130]}) == [("PLT", "Platelets", "u", 130, 400, []), ("HGB", "Hemoglobin", "u", 12.0, 15.5, [])]
+    assert bc.lab_ranges(panels, {}) == [tuple(p) for p in panels]

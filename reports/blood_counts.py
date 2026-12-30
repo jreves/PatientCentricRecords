@@ -10,13 +10,23 @@ D = common.D
 C = common.case()
 BC = C.get("blood_counts", {})
 
-# Typical adult ranges, set to agree with the lab's own H/L flags (override in the case: blood_counts.panels).
-PANELS = [tuple(p) for p in BC.get("panels", [
+def lab_ranges(panels, tests):
+    """The panels with the normal ranges the case sets for the cycles report (cycles_tests), so both reports agree."""
+    out = []
+    for key, name, unit, lo, hi, *rest in panels:
+        own = list(tests.get(key) or []) + [None] * 4
+        out.append((key, name, unit, lo if own[2] is None else own[2], hi if own[3] is None else own[3], *rest))
+    return out
+
+
+# Typical adult ranges, replaced by the patient's lab's own where the case sets them (cycles_tests, or whole panels in
+# blood_counts.panels).
+PANELS = [tuple(p) for p in BC["panels"]] if BC.get("panels") else lab_ranges([
     ["WBC", "White blood cells", "×10³/µL", 4.5, 11.0, []],
     ["ANC", "Neutrophils (ANC)", "×10³/µL", 1.5, 7.5, [[1.0, "grade 3 below 1.0"], [0.5, "grade 4 below 0.5"]]],
     ["HGB", "Hemoglobin", "g/dL", 12.0, 15.5, []],
     ["PLT", "Platelets", "×10³/µL", 150, 400, [[75, "grade 2 below 75"]]],
-])]
+], C.get("cycles_tests", {}))
 # Dose levels of each drug: (name, class, [(start, end, label)], [(hold start, hold end)])
 DOSES = BC.get("doses", [])
 EVENTS = BC.get("events", [])
@@ -129,7 +139,7 @@ table.vals td.n, table.vals th:first-child { text-align: left; } td.low { color:
 def main():
     data, used = labs.parse()
     n = len(set().union(*[set(v) for v in data.values()]))
-    legend = ('<div class="legend"><span><i class="sw" style="background:var(--series-1);opacity:.25"></i>typical normal range</span>'
+    legend = ('<div class="legend"><span><i class="sw" style="background:var(--series-1);opacity:.25"></i>normal range</span>'
               '<span><svg width="10" height="10"><circle cx="5" cy="5" r="3.2" fill="var(--series-2)"/></svg> below normal</span>'
               '<span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--series-4)" stroke-dasharray="4 3"/></svg> '
               'severity grade line (common toxicity criteria)</span>'
@@ -139,7 +149,7 @@ def main():
             f'<p class="sub">{C.text("blood_counts_sub", used=used, n=n)}</p>'
             f'{legend}<div class="card">{chart(data)}</div></section>'
             f'<section class="v"><h2>All values</h2><p class="sub">Newest first. WBC = white blood cells, ANC = neutrophils (both ×10³/µL); '
-            f'HGB = hemoglobin (g/dL); PLT = platelets (×10³/µL). Orange bold = below the typical normal range. "–" = not in a complete table row.</p>'
+            f'HGB = hemoglobin (g/dL); PLT = platelets (×10³/µL). Orange bold = below the normal range. "–" = not in a complete table row.</p>'
             f'<div class="cols3">{values_table(data)}</div>'
             f'</section>')
     doc = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Blood counts</title><style>{CSS}</style></head>'

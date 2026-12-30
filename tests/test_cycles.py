@@ -285,3 +285,11 @@ def test_detail_chart_labels_every_value_without_overlap(cy):
     at = {b[3].split()[0]: b[1] for b in boxes}
     assert at["77"] < at["61"] and at["33"] < at["30"], "the upper line's label is the upper one"
     assert "C4 day 1: ALT 41, AST 47" in svg
+
+
+def test_range_note_names_the_tests_held_to_the_labs_own_range(cy, monkeypatch):
+    monkeypatch.setitem(cy.C, "cycles_tests", {})
+    assert "typical adult values;" in cy.range_note()
+    monkeypatch.setitem(cy.C, "cycles_tests", {"PLT": [None, None, 130], "ALT": [None, None, None, 40], "HGB": ["Hemoglobin"]})
+    own, rest = cy.range_note().split(" or typical adult values ")
+    assert "(platelets, ALT)" in own and "hemoglobin" in rest and "platelets" not in rest

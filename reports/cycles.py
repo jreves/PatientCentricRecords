@@ -53,6 +53,19 @@ BASELINE_DAYS = 3   # a lab drawn up to this many days before a day 1 (with none
 SHOW_CYCLES = 4     # cycles shown in the calendar, overlays, summary and side effects: the latest, ending with the current one
 
 
+def range_note():
+    """Which tests are held to the patient's lab's own range (set in the case) and which to a typical adult one."""
+    used = [k for p in PANELS for k in p] + [k for k in OVERLAYS if k not in sum(PANELS, [])]
+    own = [k for k in used if any(x is not None for x in (list(C.get("cycles_tests", {}).get(k) or []) + [None] * 4)[2:4])]
+    if not own:
+        return "Normal ranges are typical adult values; the lab's exact ranges may differ."
+    short = [re.sub(r"(, total)? \(.*", "", TESTS[k][0]) for k in used]
+    name = {k: n if n[:2].isupper() else n[0].lower() + n[1:] for k, n in zip(used, short)}
+    names = lambda ks: ", ".join(name[k] for k in ks)
+    rest = [k for k in used if k not in own]
+    return (f"Normal ranges are the ones the patient's lab prints ({names(own)})" + (f" or typical adult values ({names(rest)})" if rest else "") + ".")
+
+
 def grade(key, v):
     """CTCAE v5.0 grade (0-4) for a value, by the cut-offs in TESTS."""
     _, _, lo, hi, g, *_ = TESTS[key]
@@ -745,7 +758,7 @@ def build(r, data):
     so_far = ('<span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--text-muted)" stroke-dasharray="2 3"/>'
               f'</svg> cycle {cur.n} so far</span>') if cur else ""
     legend = ('<div class="legend"><span>● given</span><span>✕ not given</span><span>? not confirmed</span><span>○ expected</span>'
-              '<span><i class="sw" style="background:var(--series-1);opacity:.25"></i>typical normal range</span>'
+              '<span><i class="sw" style="background:var(--series-1);opacity:.25"></i>normal range</span>'
               '<span><svg width="10" height="10"><circle cx="5" cy="5" r="3.2" fill="var(--series-2)"/></svg> outside the normal range '
               '(G1–G4 = CTCAE grade)</span><span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--series-4)" '
               f'stroke-dasharray="4 3"/></svg> grade line</span>'
@@ -779,7 +792,7 @@ def build(r, data):
           '<div><h2>How to read this</h2><ul class="x">'
           '<li>Grades are the Common Terminology Criteria for Adverse Events (CTCAE v5.0) cut-offs, shown for orientation; the care '
           'team decides what they mean for treatment. Liver grades assume a normal baseline.</li>'
-          '<li>Normal ranges are typical adult values matched to the lab\'s own high/low flags; the lab\'s exact ranges may differ. '
+          '<li>' + range_note() + ' '
           'Albumin, calcium and red-cell size (MCV) are drawn on a scale around their normal range, not from zero; a value '
           'outside the normal range is marked even where CTCAE has no grade for it.</li>'
           '<li>Lab values come from visit-note lab tables (complete rows only, so a date is never guessed) and visit summaries. '

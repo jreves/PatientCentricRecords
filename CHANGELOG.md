@@ -17,6 +17,8 @@
   a cycle where it was high. `cycles_tests` sets the patient's lab's own ranges. Each detail chart labels the cycle in
   progress's latest value on its own line under the title ("C3 day 1: 41"), so a lone new result isn't just a faint dot.
   With two tests in one chart, the upper line is labelled above and the lower below, so neither hides the other.
+- **The lab's own normal ranges:** the blood counts report uses the ranges set in `cycles_tests` too, so both reports mark
+  the same values, and the cycles report says which tests use the lab's range and which a typical adult one.
 - **Cycles that start early:** a listed day 1 can start a cycle early (after a skipped dose); the cycle before ends
   the day before, and its later dose days are dropped.
 - **Family symptom log:** each cycles build writes a one-row-per-day log sheet for the cycle in progress, with dates

@@ -1,0 +1,20 @@
+# EXAMPLE, a later issue: only what is new or changed. An item reported before returns only with an `update:` line.
+date: 2026-10-04
+subtitle: "Example for a fictional patient. New since September 13, 2026."
+summary:
+  - "A drug reported in September now has a second approval, in combination with abemaciclib."
+  - "Otherwise a quiet stretch: nothing else met the bar."
+sections:
+  - title: Possible next treatments
+    items:
+      - id: imlunestrant
+        title: "Imlunestrant (Inluriyo) with abemaciclib"
+        status: approved
+        update: "The combination was approved 9/18/2026. In September only the single pill was."
+        what: "For ER-positive, HER2-negative metastatic cancer with an ESR1 mutation. In those with the mutation, the combination held cancer for a median of 11.1 months, against 5.5 on imlunestrant alone."
+        why: "It still depends on finding an ESR1 mutation. Abemaciclib can lower neutrophils and cause diarrhea, and she has had severe low neutrophils."
+        watch: survival results
+        refs:
+          - {title: "FDA approves imlunestrant with abemaciclib", source: FDA, date: 9/18/2026, kind: fda, url: "https://www.fda.gov/drugs/cancer-approvals/fda-approves-imlunestrant-combination-abemaciclib-er-positive-her2-negative-esr1-mutated-advanced-or"}
+questions:
+  - "If an ESR1 mutation were found, would the combination be safe given her past low neutrophils?"

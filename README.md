@@ -19,7 +19,9 @@ assistant (Claude) help the family build reports from the de-identified notes:
 - chemotherapy cycles: blood counts, liver and kidney tests, albumin, calcium and red-cell size through each cycle, day by day, with the doses given or held, and a
   symptom log sheet for the family to fill in between visits;
 - a list of open questions and discrepancies to raise with the care team;
-- a source audit: every statement in the reports traced to the record note it comes from.
+- a source audit: every statement in the reports traced to the record note it comes from;
+- a weekly two-page treatment news digest, if you want one: published trial results, approvals and recalls that bear on the
+  patient's treatment, with clickable references and no repeats.
 
 > [!IMPORTANT]
 > **Not medical advice, and not a medical device.** This is a personal record-keeping tool. Its reports are compiled
@@ -30,7 +32,8 @@ assistant (Claude) help the family build reports from the de-identified notes:
 ## See what it makes
 
 All of these come from the **fictional example patient** in [`examples/case`](examples/case/). Build them yourself
-with `python -m reports build --case examples/case --out examples/out`.
+with `python -m reports build --case examples/case --out examples/out`. The treatment news is built separately, from
+[`examples/news`](examples/news/): its patient is fictional, but the studies it cites are real.
 
 | | | |
 |:--:|:--:|:--:|
@@ -38,7 +41,7 @@ with `python -m reports build --case examples/case --out examples/out`.
 | <a href="docs/images/emergency-summary.png"><img src="docs/images/emergency-summary.png" width="260" alt="Emergency summary"></a><br>**Emergency and travel summary** | <a href="docs/images/pathology.png"><img src="docs/images/pathology.png" width="260" alt="Pathology and genetics"></a><br>**Pathology and genetics** | <a href="docs/images/blood-counts.png"><img src="docs/images/blood-counts.png" width="260" alt="Blood counts"></a><br>**Blood counts and doses** |
 | <a href="docs/images/disease-overview.png"><img src="docs/images/disease-overview.png" width="260" alt="Disease overview"></a><br>**Disease overview** | <a href="docs/images/medications.png"><img src="docs/images/medications.png" width="260" alt="Medication timeline"></a><br>**Medication timeline** | <a href="docs/images/open-questions.png"><img src="docs/images/open-questions.png" width="260" alt="Open questions"></a><br>**Open questions for the care team** |
 | <a href="docs/images/source-audit.png"><img src="docs/images/source-audit.png" width="260" alt="Source audit"></a><br>**Source audit** | <a href="docs/images/chemo-cycles.png"><img src="docs/images/chemo-cycles.png" width="260" alt="Chemotherapy cycles"></a><br>**Chemotherapy cycles** | <a href="docs/images/symptom-log.png"><img src="docs/images/symptom-log.png" width="260" alt="Symptom log sheet"></a><br>**Symptom log for the family** |
-| <a href="docs/images/family-log.png"><img src="docs/images/family-log.png" width="260" alt="Family log in the cycle summary"></a><br>**Family log in the cycle summary** | <a href="docs/images/weight-function-pain.png"><img src="docs/images/weight-function-pain.png" width="260" alt="Weight, function and pain"></a><br>**Weight, function and pain** | |
+| <a href="docs/images/family-log.png"><img src="docs/images/family-log.png" width="260" alt="Family log in the cycle summary"></a><br>**Family log in the cycle summary** | <a href="docs/images/weight-function-pain.png"><img src="docs/images/weight-function-pain.png" width="260" alt="Weight, function and pain"></a><br>**Weight, function and pain** | <a href="docs/images/treatment-news.png"><img src="docs/images/treatment-news.png" width="260" alt="Weekly treatment news"></a><br>**Weekly treatment news** |
 
 ## How privacy works
 
@@ -68,6 +71,9 @@ with `python -m reports build --case examples/case --out examples/out`.
    quote in a record note, or labels it a family report, and the local model reads each one as a second check.
 
 [docs/architecture.md](docs/architecture.md) shows how the parts fit together.
+
+**The optional treatment news searches the web.** Its instructions allow only generic drug, condition and trial terms in a
+search, never anything about the patient. See [docs/treatment-news.md](docs/treatment-news.md).
 
 **What is kept on purpose:** clinical dates (the sequence of treatment is the point), the patient's age on each
 date (the date of birth is removed), and the names of clinicians and facilities (so you can ask "what did Dr. X
@@ -148,6 +154,7 @@ When new records arrive, add them to `Sources/` and rerun. Only the new document
 | [Getting started](docs/getting-started.md) | setting up, from installing the tools to the first reports |
 | [Gathering records](docs/gathering-records.md) | which portal records are worth downloading, and how detailed |
 | [When new records arrive](docs/updating-records.md) | the routine for folding in new records |
+| [Weekly treatment news](docs/treatment-news.md) | the optional digest of results, approvals and recalls, and how to schedule it |
 | [The source audit](docs/source-audit.md) | reading the audit appendix and acting on it |
 | [How it fits together](docs/architecture.md) | the local and hosted halves, and what each can see |
 | [De-identification](docs/de-identification.md) | what's removed and kept, and how to tune it |
@@ -187,6 +194,7 @@ python -m pipeline ids                  # count-only inventory of record numbers
 python -m reports build [--only NAME]   # build the reports from analysis/case
 python -m reports audit [--suggest]     # reports: the source audit (every statement cited and checked); --suggest proposes citations
 python -m reports cycles --discover     # propose chemotherapy regimens and their cycles from the notes (cycles.suggested.yaml)
+python -m reports.news scan|known|check|build   # weekly treatment news (docs/treatment-news.md)
 python -m pytest -q                     # tests (synthetic data only)
 ```
 

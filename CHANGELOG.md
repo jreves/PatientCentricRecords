@@ -4,6 +4,11 @@
 
 - **Documentation:** a getting-started guide (Windows, macOS, Linux), a routine for new records, a guide to the source
   audit, an architecture overview with a diagram, troubleshooting and FAQ, CONTRIBUTING and SECURITY.
+- **Weekly treatment news** (`python -m reports.news`): an optional two-page PDF of published trial results, approvals and
+  recalls that bear on the patient's treatment, with clickable references. `scan` checks FDA approvals and recalls, PubMed and
+  followed trials using only the generic terms in `topics.yaml`; `build` refuses an item or reference already reported unless
+  it is marked as an update, dead links and a third page. `docs/treatment-news.md` has the weekly procedure and how to
+  schedule it with Claude; `examples/news` has two issues for the fictional patient, citing real studies.
 - **Chemotherapy cycles report** (`cycles`): the latest completed cycle by day of cycle (blood counts, red cells, liver
   tests, the tumour marker, CTCAE grades), the cycle in progress beside it, every cycle as a day-by-day calendar of
   doses given, not given, not confirmed or expected, the same tests overlaid cycle over cycle, and a summary table

@@ -58,6 +58,7 @@ python -m pipeline audit               # count-only report of redacted 'people' 
 python -m pipeline ids                 # count-only inventory of detected IDs; values go to private/ for the user
 python -m reports build [--only NAME]  # reports from analysis/case (or --case DIR)
 python -m reports cycles --discover    # propose chemotherapy regimens from the notes, for review (cycles.suggested.yaml)
+python -m reports.news scan|known|check|build   # weekly treatment news (docs/treatment-news.md)
 python -m pytest -q                    # synthetic regression tests
 ```
 

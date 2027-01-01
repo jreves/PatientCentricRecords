@@ -1,0 +1,40 @@
+# EXAMPLE, first issue. The patient is invented; the studies and links are real.
+date: 2026-09-13
+subtitle: "Example for a fictional patient. First issue: the main results and approvals that bear on her care."
+summary:
+  - "Starting a growth factor and loperamide early kept severe side effects of her current drug uncommon in one small study."
+  - "Denosumab every 12 weeks protected bones about as well as every 4."
+sections:
+  - title: Her current treatment
+    items:
+      - id: sacituzumab-prevention
+        title: "Preventing low neutrophils and diarrhea on sacituzumab govitecan (PRIMED)"
+        status: results
+        what: "50 people took a growth factor and loperamide from the start. In the first two cycles 16% had severe low neutrophils and none had a fever with them; 4% had severe diarrhea. Everyone got the preventive medicines, so there was no direct comparison."
+        why: "She had severe low neutrophils in cycle 2, and a growth factor was added then."
+        watch: a randomized comparison
+        refs:
+          - {title: "Preventing neutropenia and diarrhea (PRIMED)", source: eClinicalMedicine, date: 6/18/2025, kind: journal, url: "https://pubmed.ncbi.nlm.nih.gov/40606525/"}
+  - title: Possible next treatments
+    items:
+      - id: imlunestrant
+        title: "Imlunestrant (Inluriyo)"
+        status: approved
+        what: "A daily pill approved for ER-positive, HER2-negative metastatic cancer with an ESR1 mutation. It held cancer for a median of 5.5 months, against 3.8 on older hormone drugs."
+        why: "Her 2023 blood test found no ESR1 mutation. These can appear later, so a newer test would decide whether it is an option."
+        watch: approval of the combination with abemaciclib
+        refs:
+          - {title: "FDA approves imlunestrant", source: FDA, date: 9/25/2025, kind: fda, url: "https://www.fda.gov/drugs/cancer-approvals/fda-approves-imlunestrant-er-positive-her2-negative-esr1-mutated-advanced-or-metastatic-breast"}
+  - title: Bones
+    items:
+      - id: denosumab-interval
+        title: "Denosumab every 12 weeks instead of every 4 (REDUSE)"
+        status: results
+        what: "In 1,380 people with bone metastases, 12-weekly injections prevented bone problems about as well as 4-weekly, with less low calcium and fewer jaw problems."
+        why: "She has taken denosumab since 2021, so the interval is worth asking about."
+        watch: full publication
+        refs:
+          - {title: "REDUSE results presented at ASCO 2026", source: Swiss Cancer Institute, date: 2026, kind: conference, url: "https://www.swisscancerinstitute.ch/en/latest-news/news/sakk-9612-reduse/"}
+questions:
+  - "Would a new blood test for ESR1 be useful before the next treatment is chosen?"
+  - "Could denosumab be given less often?"

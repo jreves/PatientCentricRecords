@@ -17,4 +17,15 @@ emergency summary, then the source audit (`source_audit_<date>.pdf`).
 - `case/citations.yaml` cites the example's statements from those notes (found with `reports audit --suggest`), plus
   a few hand-made entries that show the other statuses: family report, partly grounded, no source yet.
 
+`news/` holds two issues of the weekly treatment news for the same invented patient, and the `topics.yaml` behind them. **The
+studies, approvals and links are real**; only the patient is fictional. The second issue shows an update to an item in the
+first. Build them in date order:
+
+```bash
+python -m reports.news build examples/news/issues/2026-09-13.yaml --out examples/out
+python -m reports.news build examples/news/issues/2026-10-04.yaml --out examples/out
+```
+
+They appear in `examples/out/research_news/`. See [docs/treatment-news.md](../docs/treatment-news.md).
+
 `out/` is git-ignored.

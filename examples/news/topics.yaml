@@ -1,0 +1,21 @@
+# EXAMPLE: what the weekly treatment news looks for, for the invented patient in examples/case.
+# A real one lives in analysis/research_news/topics.yaml (git-ignored). See docs/treatment-news.md.
+# Only the search terms below are sent to websites: keep them generic, with nothing about the patient in them.
+topics:
+  - name: Possible next treatments
+    why: "HR+/HER2-negative metastatic cancer, on an antibody-drug conjugate; earlier CDK4/6 and PI3K inhibitors. ESR1 not detected in 2023."
+    search: ["oral SERD metastatic breast cancer phase 3 results", "HR-positive breast cancer FDA approval"]
+  - name: Side effects of the current treatment
+    why: "A past severe neutropenia on sacituzumab govitecan; growth factor added."
+    search: ["sacituzumab govitecan neutropenia prevention", "sacituzumab govitecan diarrhea prevention"]
+  - name: Bones
+    why: "Bone metastases, on denosumab."
+    search: ["denosumab bone metastases dosing interval randomized trial"]
+
+services:   # read by `python -m reports.news scan`
+  approval_words: [breast, sacituzumab]                # rows of FDA's cancer approvals page to show
+  recall_products: [denosumab, loperamide]             # FDA recall reports to search
+  pubmed:
+    Sacituzumab side effects: "sacituzumab govitecan[ti] AND (neutropenia[tiab] OR diarrhea[tiab]) AND clinical trial[pt]"
+    Denosumab interval: "denosumab[ti] AND bone metastases[tiab] AND randomized controlled trial[pt]"
+  trials: [NCT04975308, NCT05520723]                   # followed for a change of status or posted results
